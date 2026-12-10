@@ -449,7 +449,6 @@
     }
   },
 
-  // JWTs are verified inside the functions (_shared/auth.ts) so auth errors use the API error format.
   "functions": {
     "teams": {
       "verify_jwt": false
@@ -474,7 +473,6 @@
     //   "secret_key": "env(SECRET_VALUE)"
     // },
     "secrets": {
-      // Public API origin used in signed storage URLs (the runtime itself talks to http://kong:8000).
       "PUBLIC_SUPABASE_URL": "http://127.0.0.1:54321"
     }
   },
