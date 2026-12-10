@@ -1,0 +1,213 @@
+import { Hono } from 'hono'
+import { cors } from '../_shared/cors.ts'
+import { requireAuth, type AppEnv } from '../_shared/auth.ts'
+import { ApiError, fromPostgrestError, handleError, notFound, routeNotFound } from '../_shared/errors.ts'
+import { ok } from '../_shared/response.ts'
+import {
+  createProductSchema,
+  idSchema,
+  isDateOnly,
+  parse,
+  parseJsonBody,
+  productListQuerySchema,
+  updateProductSchema,
+} from '../_shared/schemas.ts'
+import { createSignedImageUrls } from '../_shared/storage.ts'
+import type { TypedSupabaseClient } from '../_shared/supabase.ts'
+import type { Enums, TablesUpdate } from '../_shared/database.types.ts'
+
+const PRODUCT_COLUMNS =
+  'id, team_id, title, description, image_path, status, created_by, created_at, updated_at, deleted_at, author:profiles(id, full_name, avatar_url)'
+
+type ProductStatus = Enums<'product_status'>
+
+type ProductRow = {
+  id: string
+  team_id: string
+  title: string
+  description: string | null
+  image_path: string | null
+  status: ProductStatus
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+  author: { id: string; full_name: string | null; avatar_url: string | null } | null
+}
+
+const toProductDto = (p: ProductRow, imageUrls: Map<string, string>) => ({
+  id: p.id,
+  teamId: p.team_id,
+  title: p.title,
+  description: p.description,
+  imagePath: p.image_path,
+  imageUrl: p.image_path ? imageUrls.get(p.image_path) ?? null : null,
+  status: p.status,
+  createdBy: p.created_by,
+  author: p.author ? { id: p.author.id, fullName: p.author.full_name, avatarUrl: p.author.avatar_url } : null,
+  createdAt: p.created_at,
+  updatedAt: p.updated_at,
+  deletedAt: p.deleted_at,
+})
+
+async function toProductDtos(supabase: TypedSupabaseClient, rows: ProductRow[]) {
+  const imageUrls = await createSignedImageUrls(supabase, rows.map((r) => r.image_path))
+  return rows.map((r) => toProductDto(r, imageUrls))
+}
+
+async function toProductResponse(supabase: TypedSupabaseClient, row: ProductRow) {
+  const [dto] = await toProductDtos(supabase, [row])
+  return dto
+}
+
+const nextDay = (date: string) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+async function getProductStatus(supabase: TypedSupabaseClient, id: string): Promise<ProductStatus> {
+  const { data, error } = await supabase.from('products').select('status').eq('id', id).maybeSingle()
+  if (error) throw fromPostgrestError(error, 'Product')
+  if (!data) throw notFound('Product')
+  return data.status
+}
+
+async function updateProduct(supabase: TypedSupabaseClient, id: string, patch: TablesUpdate<'products'>) {
+  const { data, error } = await supabase.from('products').update(patch).eq('id', id).select(PRODUCT_COLUMNS).single()
+  if (error) throw fromPostgrestError(error, 'Product')
+  return toProductResponse(supabase, data)
+}
+
+const app = new Hono<AppEnv>().basePath('/products')
+
+app.use('*', cors)
+app.use('*', requireAuth)
+app.onError(handleError)
+app.notFound(routeNotFound)
+
+app.get('/', async (c) => {
+  const q = parse(productListQuerySchema, c.req.query())
+  const supabase = c.get('supabase')
+  const offset = (q.page - 1) * q.pageSize
+
+  const buildQuery = (head: boolean) => {
+    let query = supabase.from('products').select(PRODUCT_COLUMNS, { count: 'exact', head })
+
+    query = q.status ? query.eq('status', q.status) : query.neq('status', 'deleted')
+    if (q.createdFrom) query = query.gte('created_at', q.createdFrom)
+    if (q.createdTo) {
+      query = isDateOnly(q.createdTo)
+        ? query.lt('created_at', nextDay(q.createdTo))
+        : query.lte('created_at', q.createdTo)
+    }
+    if (q.createdBy) query = query.eq('created_by', q.createdBy)
+    if (q.search) query = query.textSearch('search_vector', q.search, { type: 'websearch', config: 'simple' })
+
+    return query
+  }
+
+  const { data, count, error } = await buildQuery(false)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(offset, offset + q.pageSize - 1)
+
+  if (error) {
+    if (error.code === 'PGRST103') {
+      const { count: total, error: countError } = await buildQuery(true)
+      if (countError) throw fromPostgrestError(countError, 'Product')
+      return ok({ items: [], page: q.page, pageSize: q.pageSize, total: total ?? 0 })
+    }
+    throw fromPostgrestError(error, 'Product')
+  }
+
+  return ok({
+    items: await toProductDtos(supabase, data),
+    page: q.page,
+    pageSize: q.pageSize,
+    total: count ?? 0,
+  })
+})
+
+app.get('/:id', async (c) => {
+  const id = parse(idSchema, c.req.param('id'))
+  const supabase = c.get('supabase')
+  const { data, error } = await supabase.from('products').select(PRODUCT_COLUMNS).eq('id', id).maybeSingle()
+  if (error) throw fromPostgrestError(error, 'Product')
+  if (!data) throw notFound('Product')
+  return ok(await toProductResponse(supabase, data))
+})
+
+app.post('/', async (c) => {
+  const body = await parseJsonBody(c, createProductSchema)
+  const supabase = c.get('supabase')
+  const user = c.get('user')
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('team_id')
+    .eq('id', user.id)
+    .maybeSingle()
+  if (profileError) throw fromPostgrestError(profileError, 'Profile')
+  if (!profile?.team_id) throw new ApiError(403, 'NO_TEAM', 'Create or join a team before adding products')
+
+  const { data, error } = await supabase
+    .from('products')
+    .insert({
+      team_id: profile.team_id,
+      created_by: user.id,
+      title: body.title,
+      description: body.description ?? null,
+      image_path: body.imagePath ?? null,
+      status: 'draft',
+    })
+    .select(PRODUCT_COLUMNS)
+    .single()
+
+  if (error) throw fromPostgrestError(error, 'Product')
+  return ok(await toProductResponse(supabase, data), 201)
+})
+
+app.patch('/:id', async (c) => {
+  const id = parse(idSchema, c.req.param('id'))
+  const body = await parseJsonBody(c, updateProductSchema)
+  const supabase = c.get('supabase')
+
+  const status = await getProductStatus(supabase, id)
+  if (status !== 'draft') {
+    throw new ApiError(400, 'PRODUCT_NOT_EDITABLE', 'Only draft products can be edited')
+  }
+
+  const patch: TablesUpdate<'products'> = {}
+  if (body.title !== undefined) patch.title = body.title
+  if (body.description !== undefined) patch.description = body.description
+  if (body.imagePath !== undefined) patch.image_path = body.imagePath
+
+  return ok(await updateProduct(supabase, id, patch))
+})
+
+app.post('/:id/publish', async (c) => {
+  const id = parse(idSchema, c.req.param('id'))
+  const supabase = c.get('supabase')
+
+  const status = await getProductStatus(supabase, id)
+  if (status !== 'draft') {
+    throw new ApiError(400, 'INVALID_STATUS_TRANSITION', `Cannot publish a product with status "${status}"`)
+  }
+
+  return ok(await updateProduct(supabase, id, { status: 'active' }))
+})
+
+app.delete('/:id', async (c) => {
+  const id = parse(idSchema, c.req.param('id'))
+  const supabase = c.get('supabase')
+
+  const status = await getProductStatus(supabase, id)
+  if (status === 'deleted') {
+    throw new ApiError(400, 'INVALID_STATUS_TRANSITION', 'Product is already deleted')
+  }
+
+  return ok(await updateProduct(supabase, id, { status: 'deleted' }))
+})
+
+export default { fetch: app.fetch }
