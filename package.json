@@ -1,24 +1,25 @@
 {
-  "name": "react-supabase-teamhub",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/andriibabiuk/react-supabase-teamhub.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/andriibabiuk/react-supabase-teamhub/issues"
-  },
-  "homepage": "https://github.com/andriibabiuk/react-supabase-teamhub#readme",
-  "devDependencies": {
-    "supabase": "^3.6.0"
-  }
+	"name": "react-supabase-teamhub",
+	"version": "1.0.0",
+	"description": "",
+	"main": "index.js",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1",
+		"test:api": "node supabase/tests/test_api.mjs"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/andriibabiuk/react-supabase-teamhub.git"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"type": "commonjs",
+	"bugs": {
+		"url": "https://github.com/andriibabiuk/react-supabase-teamhub/issues"
+	},
+	"homepage": "https://github.com/andriibabiuk/react-supabase-teamhub#readme",
+	"devDependencies": {
+		"supabase": "^3.6.0"
+	}
 }

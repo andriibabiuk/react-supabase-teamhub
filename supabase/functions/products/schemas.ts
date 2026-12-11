@@ -1,6 +1,4 @@
 import { z } from 'zod'
-import type { Context } from 'hono'
-import { ApiError } from './errors.ts'
 
 export const PRODUCT_STATUSES = ['draft', 'active', 'deleted'] as const
 
@@ -14,22 +12,6 @@ const dateOrDateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })],
 })
 
 export const isDateOnly = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
-
-export const createTeamSchema = z.strictObject({
-  name: z
-    .string({ error: 'name is required' })
-    .trim()
-    .min(1, 'Team name is required')
-    .max(100, 'Team name must be at most 100 characters'),
-})
-
-export const joinTeamSchema = z.strictObject({
-  inviteCode: z
-    .string({ error: 'inviteCode is required' })
-    .trim()
-    .min(1, 'Invite code is required')
-    .max(32, 'Invalid invite code'),
-})
 
 const title = z
   .string({ error: 'title must be a string' })
@@ -85,24 +67,4 @@ export const productListQuerySchema = z
     { message: 'createdFrom must be before or equal to createdTo', path: ['createdFrom'] },
   )
 
-export function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
-  const result = schema.safeParse(input)
-  if (result.success) return result.data
-
-  const issues = result.error.issues.map((issue) => ({
-    field: issue.path.length ? issue.path.join('.') : null,
-    message: issue.message,
-  }))
-  const message = issues.map((i) => (i.field ? `${i.field}: ${i.message}` : i.message)).join('; ')
-  throw new ApiError(400, 'VALIDATION_ERROR', message, issues)
-}
-
-export async function parseJsonBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
-  let body: unknown
-  try {
-    body = await c.req.json()
-  } catch {
-    throw new ApiError(400, 'INVALID_JSON', 'Request body must be valid JSON')
-  }
-  return parse(schema, body)
-}
+export type ProductListQuery = z.output<typeof productListQuerySchema>

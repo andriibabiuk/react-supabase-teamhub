@@ -1,4 +1,4 @@
-import type { TypedSupabaseClient } from './supabase.ts'
+import type { TypedSupabaseClient } from '../_shared/supabase.ts'
 
 export const PRODUCT_IMAGES_BUCKET = 'product-images'
 export const SIGNED_URL_TTL_SECONDS = 60 * 60

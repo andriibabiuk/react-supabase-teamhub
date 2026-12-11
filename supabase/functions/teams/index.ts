@@ -1,10 +1,11 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { cors } from '../_shared/cors.ts'
 import { requireAuth, type AppEnv } from '../_shared/auth.ts'
 import { ApiError, fromPostgrestError, handleError, routeNotFound } from '../_shared/errors.ts'
 import { ok } from '../_shared/response.ts'
-import { createTeamSchema, joinTeamSchema, parseJsonBody } from '../_shared/schemas.ts'
+import { parseJsonBody } from '../_shared/validation.ts'
 import type { Tables } from '../_shared/database.types.ts'
+import { createTeamSchema, joinTeamSchema } from './schemas.ts'
 
 type TeamRow = Pick<Tables<'teams'>, 'id' | 'name' | 'invite_code' | 'created_at'>
 
@@ -15,28 +16,21 @@ const toTeamDto = (team: TeamRow) => ({
   createdAt: team.created_at,
 })
 
-const app = new Hono<AppEnv>().basePath('/teams')
-
-app.use('*', cors)
-app.use('*', requireAuth)
-app.onError(handleError)
-app.notFound(routeNotFound)
-
-app.post('/create', async (c) => {
+async function createTeam(c: Context<AppEnv>) {
   const { name } = await parseJsonBody(c, createTeamSchema)
   const { data, error } = await c.get('supabase').rpc('create_team', { p_name: name })
   if (error) throw fromPostgrestError(error, 'Team')
   return ok(toTeamDto(data), 201)
-})
+}
 
-app.post('/join', async (c) => {
+async function joinTeam(c: Context<AppEnv>) {
   const { inviteCode } = await parseJsonBody(c, joinTeamSchema)
   const { data, error } = await c.get('supabase').rpc('join_team', { p_invite_code: inviteCode })
   if (error) throw fromPostgrestError(error, 'Team')
-  return ok(toTeamDto(data))
-})
+  return ok(toTeamDto(data), 201)
+}
 
-app.get('/me', async (c) => {
+async function getMyTeam(c: Context<AppEnv>) {
   const { data, error } = await c
     .get('supabase')
     .from('teams')
@@ -51,6 +45,17 @@ app.get('/me', async (c) => {
     .sort((a, b) => (a.fullName ?? '').localeCompare(b.fullName ?? ''))
 
   return ok({ ...toTeamDto(data), members })
-})
+}
+
+const app = new Hono<AppEnv>().basePath('/teams')
+
+app.use('*', cors)
+app.use('*', requireAuth)
+app.onError(handleError)
+app.notFound(routeNotFound)
+
+app.post('/', createTeam)
+app.post('/memberships', joinTeam)
+app.get('/me', getMyTeam)
 
 export default { fetch: app.fetch }
