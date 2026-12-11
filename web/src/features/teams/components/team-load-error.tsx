@@ -1,6 +1,4 @@
-import { getErrorMessage } from '@/lib/errors'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { QueryErrorState } from '@/components/feedback/query-error-state'
 
 type TeamLoadErrorProps = {
   error: unknown
@@ -8,20 +6,10 @@ type TeamLoadErrorProps = {
   onRetry: () => void
 }
 
-export function TeamLoadError({ error, isRetrying, onRetry }: TeamLoadErrorProps) {
+export function TeamLoadError(props: TeamLoadErrorProps) {
   return (
-    <div className="mx-auto w-full max-w-sm pt-8">
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-medium text-lg tracking-normal">Could not load your team</CardTitle>
-          <CardDescription role="alert">{getErrorMessage(error)}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button className="w-full" onClick={onRetry} disabled={isRetrying}>
-            {isRetrying ? 'Retrying...' : 'Try again'}
-          </Button>
-        </CardContent>
-      </Card>
+    <div className="pt-8">
+      <QueryErrorState title="Could not load your team" {...props} />
     </div>
   )
 }
