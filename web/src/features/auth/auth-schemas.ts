@@ -2,12 +2,19 @@ import { z } from 'zod'
 
 const MIN_PASSWORD_LENGTH = 8
 const MAX_PASSWORD_LENGTH = 72
+const MAX_FULL_NAME_LENGTH = 200
 
 const email = z
   .string()
   .trim()
   .min(1, 'Email is required')
   .pipe(z.email('Enter a valid email address'))
+
+const fullName = z
+  .string()
+  .trim()
+  .min(1, 'Full name is required')
+  .max(MAX_FULL_NAME_LENGTH, `Full name must be at most ${MAX_FULL_NAME_LENGTH} characters`)
 
 const currentPassword = z.string().min(1, 'Password is required')
 
@@ -31,6 +38,7 @@ export const loginSchema = z.object({
 
 export const signUpSchema = z
   .object({
+    fullName,
     email,
     password: newPassword,
     repeatPassword,

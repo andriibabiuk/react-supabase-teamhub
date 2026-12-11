@@ -32,14 +32,17 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
     formState: { errors, isSubmitting },
   } = useForm<SignUpValues>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: { email: '', password: '', repeatPassword: '' },
+    defaultValues: { fullName: '', email: '', password: '', repeatPassword: '' },
   })
 
-  const handleSignUp = async ({ email, password }: SignUpValues) => {
+  const handleSignUp = async ({ fullName, email, password }: SignUpValues) => {
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: toAbsoluteAppUrl(nextPath) },
+      options: {
+        emailRedirectTo: toAbsoluteAppUrl(nextPath),
+        data: { full_name: fullName },
+      },
     })
     if (error) {
       setError('root.server', { message: getAuthErrorMessage(error) })
@@ -93,6 +96,15 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
         <CardContent>
           <form onSubmit={handleSubmit(handleSignUp)} noValidate>
             <div className="flex flex-col gap-6">
+              <AuthFormField
+                id="full-name"
+                label="Full name"
+                type="text"
+                autoComplete="name"
+                required
+                error={errors.fullName?.message}
+                {...register('fullName')}
+              />
               <AuthFormField
                 id="email"
                 label="Email"

@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/layout/app-layout'
 import { FullPageLoader } from '@/components/layout/full-page-loader'
 import { GuestOnlyRoute } from '@/features/auth/guest-only-route'
 import { ProtectedRoute } from '@/features/auth/protected-route'
+import { NoTeamOnlyRoute, TeamRequiredRoute } from '@/features/teams/team-route-guard'
 
 export const router = createBrowserRouter([
   {
@@ -37,12 +38,22 @@ export const router = createBrowserRouter([
         Component: ProtectedRoute,
         children: [
           {
-            path: paths.onboarding,
-            lazy: { Component: async () => (await import('@/pages/onboarding-page')).OnboardingPage },
+            Component: NoTeamOnlyRoute,
+            children: [
+              {
+                path: paths.onboarding,
+                lazy: { Component: async () => (await import('@/pages/onboarding-page')).OnboardingPage },
+              },
+            ],
           },
           {
-            path: paths.products,
-            lazy: { Component: async () => (await import('@/pages/products-page')).ProductsPage },
+            Component: TeamRequiredRoute,
+            children: [
+              {
+                path: paths.products,
+                lazy: { Component: async () => (await import('@/pages/products-page')).ProductsPage },
+              },
+            ],
           },
         ],
       },
