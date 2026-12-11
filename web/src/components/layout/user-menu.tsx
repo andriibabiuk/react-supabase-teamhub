@@ -28,7 +28,7 @@ export function UserMenu() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex shrink-0 items-center gap-3">
       {signOutError && (
         <p role="alert" className="text-sm text-destructive">
           {signOutError}
