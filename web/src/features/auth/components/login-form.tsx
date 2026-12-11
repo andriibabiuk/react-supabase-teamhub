@@ -8,8 +8,8 @@ import { supabase } from '@/lib/supabase'
 import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
 import { useNextPath, withNextPath } from '@/features/auth/auth-paths'
 import { loginSchema, type LoginValues } from '@/features/auth/auth-schemas'
-import { AuthFormField } from '@/features/auth/components/auth-form-field'
-import { FormError } from '@/features/auth/components/form-error'
+import { FormField } from '@/components/form/form-field'
+import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -46,7 +46,7 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
         <CardContent>
           <form onSubmit={handleSubmit(handleLogin)} noValidate>
             <div className="flex flex-col gap-6">
-              <AuthFormField
+              <FormField
                 id="email"
                 label="Email"
                 type="email"
@@ -56,7 +56,7 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
                 error={errors.email?.message}
                 {...register('email')}
               />
-              <AuthFormField
+              <FormField
                 id="password"
                 label="Password"
                 type="password"

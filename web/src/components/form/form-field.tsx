@@ -2,14 +2,14 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-type AuthFormFieldProps = Omit<ComponentProps<'input'>, 'id'> & {
+type FormFieldProps = Omit<ComponentProps<'input'>, 'id'> & {
   id: string
   label: string
   error?: string
   labelAction?: ReactNode
 }
 
-export function AuthFormField({ id, label, error, labelAction, ...inputProps }: AuthFormFieldProps) {
+export function FormField({ id, label, error, labelAction, ...inputProps }: FormFieldProps) {
   const errorId = `${id}-error`
 
   return (

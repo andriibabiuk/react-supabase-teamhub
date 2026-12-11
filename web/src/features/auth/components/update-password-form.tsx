@@ -7,8 +7,8 @@ import { DEFAULT_SIGNED_IN_PATH } from '@/lib/paths'
 import { supabase } from '@/lib/supabase'
 import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
 import { updatePasswordSchema, type UpdatePasswordValues } from '@/features/auth/auth-schemas'
-import { AuthFormField } from '@/features/auth/components/auth-form-field'
-import { FormError } from '@/features/auth/components/form-error'
+import { FormField } from '@/components/form/form-field'
+import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -49,7 +49,7 @@ export function UpdatePasswordForm({ className, ...props }: React.ComponentProps
         <CardContent>
           <form onSubmit={handleSubmit(handleUpdatePassword)} noValidate>
             <div className="flex flex-col gap-6">
-              <AuthFormField
+              <FormField
                 id="password"
                 label="New password"
                 type="password"
@@ -59,7 +59,7 @@ export function UpdatePasswordForm({ className, ...props }: React.ComponentProps
                 error={errors.password?.message}
                 {...register('password')}
               />
-              <AuthFormField
+              <FormField
                 id="repeat-password"
                 label="Repeat new password"
                 type="password"
