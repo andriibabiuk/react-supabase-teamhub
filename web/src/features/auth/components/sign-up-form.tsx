@@ -1,0 +1,140 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Link } from 'react-router'
+
+import { cn } from '@/lib/utils'
+import { paths } from '@/lib/paths'
+import { supabase } from '@/lib/supabase'
+import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
+import { toAbsoluteAppUrl, useNextPath, withNextPath } from '@/features/auth/auth-paths'
+import { signUpSchema, type SignUpValues } from '@/features/auth/auth-schemas'
+import { AuthFormField } from '@/features/auth/components/auth-form-field'
+import { FormError } from '@/features/auth/components/form-error'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+
+export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
+  const [confirmationSentTo, setConfirmationSentTo] = useState<string | null>(null)
+  const nextPath = useNextPath()
+  const loginPath = withNextPath(paths.login, nextPath)
+  const {
+    register,
+    handleSubmit,
+    setError,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<SignUpValues>({
+    resolver: zodResolver(signUpSchema),
+    defaultValues: { email: '', password: '', repeatPassword: '' },
+  })
+
+  const handleSignUp = async ({ email, password }: SignUpValues) => {
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: toAbsoluteAppUrl(nextPath) },
+    })
+    if (error) {
+      setError('root.server', { message: getAuthErrorMessage(error) })
+      return
+    }
+    setConfirmationSentTo(email)
+  }
+
+  const handleUseDifferentEmail = () => {
+    reset()
+    setConfirmationSentTo(null)
+  }
+
+  if (confirmationSentTo) {
+    return (
+      <div className={cn('flex flex-col gap-6', className)} {...props}>
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-medium text-lg tracking-normal">Check your email</CardTitle>
+            <CardDescription>
+              We sent a confirmation link to <span className="font-medium text-foreground">{confirmationSentTo}</span>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Open the link in that email to confirm your account. You will be signed in automatically.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              If you already have an account,{' '}
+              <Link to={loginPath} className="text-foreground underline underline-offset-4">
+                sign in instead
+              </Link>
+              .
+            </p>
+            <Button variant="outline" className="w-full" onClick={handleUseDifferentEmail}>
+              Use a different email
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className={cn('flex flex-col gap-6', className)} {...props}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-medium text-lg tracking-normal">Sign up</CardTitle>
+          <CardDescription>Create a new account</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit(handleSignUp)} noValidate>
+            <div className="flex flex-col gap-6">
+              <AuthFormField
+                id="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                placeholder="m@example.com"
+                required
+                error={errors.email?.message}
+                {...register('email')}
+              />
+              <AuthFormField
+                id="password"
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                required
+                error={errors.password?.message}
+                {...register('password')}
+              />
+              <AuthFormField
+                id="repeat-password"
+                label="Repeat Password"
+                type="password"
+                autoComplete="new-password"
+                required
+                error={errors.repeatPassword?.message}
+                {...register('repeatPassword')}
+              />
+              <FormError message={errors.root?.server?.message} />
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting ? 'Creating an account...' : 'Sign up'}
+              </Button>
+            </div>
+            <div className="mt-4 text-center text-sm">
+              Already have an account?{' '}
+              <Link to={loginPath} className="underline underline-offset-4">
+                Sign in
+              </Link>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

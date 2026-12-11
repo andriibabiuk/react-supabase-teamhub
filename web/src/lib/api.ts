@@ -1,4 +1,5 @@
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js'
+import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type {
   ApiErrorBody,
@@ -67,8 +68,7 @@ async function toApiError(error: unknown): Promise<ApiError> {
   if (error instanceof FunctionsFetchError) {
     return new ApiError(0, 'NETWORK_ERROR', 'Could not reach the API. Check your connection.')
   }
-  const message = error instanceof Error ? error.message : 'Unexpected error'
-  return new ApiError(0, 'UNKNOWN_ERROR', message)
+  return new ApiError(0, 'UNKNOWN_ERROR', getErrorMessage(error))
 }
 
 async function request<T>(method: HttpMethod, path: string, body?: object): Promise<T> {

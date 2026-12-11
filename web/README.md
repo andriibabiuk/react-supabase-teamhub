@@ -1,75 +1,53 @@
-# React + TypeScript + Vite
+# TeamHub web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite + TypeScript single-page app for TeamHub. It uses Tailwind CSS, shadcn/ui and the Supabase UI password-based auth block, and talks to the backend only through Supabase Auth and the `teams` / `products` Edge Functions.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requirements: Node.js 20+ and the local Supabase stack from the repository root.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npx supabase start
+cd web
+npm install
+cp .env.example .env.local
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Before `npm run dev`, set `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` to the `PUBLISHABLE_KEY` value from `npx supabase status`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+The app runs on http://localhost:5173. Emails sent locally (sign-up confirmation, password reset) appear in Mailpit at http://127.0.0.1:54324.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Environment
 
+| Variable | Description |
+|---|---|
+| `VITE_SUPABASE_URL` | Supabase API URL. Locally `http://127.0.0.1:54321`. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key from `npx supabase status`. |
+
+`.env.local` is git-ignored. Never put a secret or `service_role` key in the frontend.
+
+## Scripts
+
+| Script | Description |
+|---|---|
+| `npm run dev` | Start the Vite dev server. |
+| `npm run build` | Type-check and build to `dist/`. |
+| `npm run preview` | Serve the production build. |
+| `npm run lint` | Run ESLint. |
+| `npm run gen:types` | Regenerate `src/types/database.types.ts` from the local database. |
+
+## Database types
+
+`src/types/database.types.ts` is generated from the `public` schema of the local database. Run `npm run gen:types` after every migration, with the local stack running.
+
+## Structure
+
+```
+src/
+  pages/        route pages, lazy-loaded by the router
+  features/     feature modules (auth: provider, guards, forms, schemas)
+  components/   layout and shadcn/ui components
+  lib/          Supabase client, Edge Function API client, paths, query client
+  types/        API and database types
 ```

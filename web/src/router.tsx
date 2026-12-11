@@ -1,20 +1,55 @@
 import { createBrowserRouter, Navigate } from 'react-router'
+import { DEFAULT_SIGNED_IN_PATH, paths } from '@/lib/paths'
 import { AppLayout } from '@/components/layout/app-layout'
-import { LoginPage } from '@/pages/login-page'
-import { NotFoundPage } from '@/pages/not-found-page'
-import { OnboardingPage } from '@/pages/onboarding-page'
-import { ProductsPage } from '@/pages/products-page'
+import { FullPageLoader } from '@/components/layout/full-page-loader'
+import { GuestOnlyRoute } from '@/features/auth/guest-only-route'
+import { ProtectedRoute } from '@/features/auth/protected-route'
 
 export const router = createBrowserRouter([
   {
-    path: '/',
+    path: paths.home,
     Component: AppLayout,
+    HydrateFallback: FullPageLoader,
     children: [
-      { index: true, element: <Navigate to="/products" replace /> },
-      { path: 'login', Component: LoginPage },
-      { path: 'onboarding', Component: OnboardingPage },
-      { path: 'products', Component: ProductsPage },
-      { path: '*', Component: NotFoundPage },
+      { index: true, element: <Navigate to={DEFAULT_SIGNED_IN_PATH} replace /> },
+      {
+        Component: GuestOnlyRoute,
+        children: [
+          {
+            path: paths.login,
+            lazy: { Component: async () => (await import('@/pages/login-page')).LoginPage },
+          },
+          {
+            path: paths.signUp,
+            lazy: { Component: async () => (await import('@/pages/sign-up-page')).SignUpPage },
+          },
+        ],
+      },
+      {
+        path: paths.forgotPassword,
+        lazy: { Component: async () => (await import('@/pages/forgot-password-page')).ForgotPasswordPage },
+      },
+      {
+        path: paths.updatePassword,
+        lazy: { Component: async () => (await import('@/pages/update-password-page')).UpdatePasswordPage },
+      },
+      {
+        Component: ProtectedRoute,
+        children: [
+          {
+            path: paths.onboarding,
+            lazy: { Component: async () => (await import('@/pages/onboarding-page')).OnboardingPage },
+          },
+          {
+            path: paths.products,
+            lazy: { Component: async () => (await import('@/pages/products-page')).ProductsPage },
+          },
+        ],
+      },
+      {
+        path: '*',
+        lazy: { Component: async () => (await import('@/pages/not-found-page')).NotFoundPage },
+      },
     ],
   },
 ])
