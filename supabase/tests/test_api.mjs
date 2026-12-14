@@ -1,40 +1,83 @@
-const API = 'http://127.0.0.1:54321'
+import { execSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+function readLocalEnv() {
+  const output = execSync('npx supabase status -o env', {
+    cwd: fileURLToPath(new URL('../..', import.meta.url)),
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const env = {}
+  for (const line of output.split(/\r?\n/)) {
+    const match = /^([A-Z0-9_]+)="?(.*?)"?$/.exec(line.trim())
+    if (match) env[match[1]] = match[2]
+  }
+  for (const name of ['API_URL', 'PUBLISHABLE_KEY', 'ANON_KEY', 'SERVICE_ROLE_KEY']) {
+    if (!env[name]) throw new Error(`supabase status did not report ${name}. Is the local stack running?`)
+  }
+  return env
+}
+
+const ENV = readLocalEnv()
+const API = ENV.API_URL
 const FN = `${API}/functions/v1`
-const KEY = 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH'
-const ANON_JWT =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0'
+const REST = `${API}/rest/v1`
+const KEY = ENV.PUBLISHABLE_KEY
+const ANON_JWT = ENV.ANON_KEY
+const SERVICE_ROLE_JWT = ENV.SERVICE_ROLE_KEY
+const PASSWORD = 'password123'
+const stamp = Date.now()
+const MISSING_ID = '00000000-0000-0000-0000-000000000000'
 
-const ALPHA = 'aaaaaaaa-0000-0000-0000-000000000001'
-const ALICE = '11111111-1111-1111-1111-111111111111'
-const P_ALPHA_DRAFT = 'a0000000-0000-0000-0000-000000000001'
-const P_ALPHA_ACTIVE = 'a0000000-0000-0000-0000-000000000003'
-const P_ALPHA_DELETED = 'a0000000-0000-0000-0000-000000000004'
-const P_BETA_DRAFT = 'b0000000-0000-0000-0000-000000000001'
-
-async function login(email, password = 'password123') {
+async function login(email) {
   const r = await fetch(`${API}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: { apikey: KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   })
   const j = await r.json()
   if (!j.access_token) throw new Error(`login failed for ${email}: ${JSON.stringify(j)}`)
   return j.access_token
 }
 
-// Email confirmation is required, so test users are created pre-confirmed via the admin API.
-const SERVICE_ROLE_JWT =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU'
-
-async function signup(email) {
+async function createUser(name) {
+  const email = `${name}${stamp}@test.test`
   const r = await fetch(`${API}/auth/v1/admin/users`, {
     method: 'POST',
     headers: { apikey: SERVICE_ROLE_JWT, Authorization: `Bearer ${SERVICE_ROLE_JWT}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'password123', email_confirm: true, user_metadata: { full_name: email.split('@')[0] } }),
+    body: JSON.stringify({ email, password: PASSWORD, email_confirm: true, user_metadata: { full_name: `${name} ${stamp}` } }),
   })
   const j = await r.json()
   if (!j.id) throw new Error(`admin create user failed for ${email}: ${JSON.stringify(j)}`)
-  return login(email)
+  return { id: j.id, token: await login(email) }
+}
+
+async function rest(method, path, { token, body, headers = {} } = {}) {
+  const r = await fetch(`${REST}${path}`, {
+    method,
+    headers: {
+      apikey: KEY,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await r.text()
+  let json
+  try { json = JSON.parse(text) } catch { json = null }
+  return { status: r.status, json }
+}
+
+async function insertFixtures(products) {
+  const r = await rest('POST', '/products', {
+    token: SERVICE_ROLE_JWT,
+    headers: { apikey: SERVICE_ROLE_JWT },
+    body: products,
+  })
+  if (r.status !== 201) throw new Error(`fixture insert failed: ${r.status} ${JSON.stringify(r.json)}`)
+  return Object.fromEntries(r.json.map((p) => [p.title, p.id]))
 }
 
 const rows = []
@@ -50,8 +93,8 @@ async function call(method, path, { token, body, rawBody, headers = {} } = {}) {
     body: rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
   })
   const text = await r.text()
-  let json = null
-  try { json = JSON.parse(text) } catch { /* non-JSON */ }
+  let json
+  try { json = JSON.parse(text) } catch { json = null }
   return { status: r.status, json, headers: r.headers }
 }
 
@@ -59,10 +102,15 @@ function summarize(res) {
   if (res.json?.error) return `${res.status} ${res.json.error.code}: ${res.json.error.message}`
   const d = res.json?.data
   if (d && Array.isArray(d.items)) return `${res.status} items=${d.items.length} total=${d.total} page=${d.page}/${d.pageSize}`
-  if (d?.members) return `${res.status} ${d.name} code=${d.inviteCode} members=${d.members.length}`
-  if (d?.inviteCode) return `${res.status} team=${d.name} code=${d.inviteCode}`
+  if (d?.members) return `${res.status} ${d.name} members=${d.members.length}`
+  if (d?.inviteCode) return `${res.status} team=${d.name}`
   if (d?.status) return `${res.status} "${d.title}" status=${d.status}${d.deletedAt ? ' deletedAt=set' : ''}${d.author ? ` author=${d.author.fullName}` : ''}`
   return `${res.status}`
+}
+
+function record(endpoint, kase, expected, actual, pass) {
+  if (!pass) failures++
+  rows.push([endpoint, kase, expected, actual, pass ? 'PASS' : 'FAIL'])
 }
 
 async function t(endpoint, kase, expected, method, path, opts, check) {
@@ -71,102 +119,159 @@ async function t(endpoint, kase, expected, method, path, opts, check) {
   let pass = String(res.status) === expStatus
   if (pass && expCode) pass = res.json?.error?.code === expCode
   if (pass && check) pass = check(res) === true
-  if (!pass) failures++
-  rows.push([endpoint, kase, expected, summarize(res), pass ? 'PASS' : 'FAIL'])
+  record(endpoint, kase, expected, summarize(res), pass)
   return res
 }
 
-const alice = await login('alice@alpha.test')
-const adam = await login('adam@alpha.test')
-const bella = await login('bella@beta.test')
-const stamp = Date.now()
-const joiner = await signup(`joiner${stamp}@test.test`)
-const creator = await signup(`creator${stamp}@test.test`)
-const loner = await signup(`loner${stamp}@test.test`)
+async function r(endpoint, kase, expected, method, path, opts, check) {
+  const res = await rest(method, path, opts)
+  const pass = check(res) === true
+  const actual = res.json?.code ? `${res.status} ${res.json.code}: ${res.json.message}` : `${res.status}`
+  record(endpoint, kase, expected, actual, pass)
+  return res
+}
 
-// --- auth / routing -----------------------------------------------------------
+const isPermissionDenied = (res) => [401, 403].includes(res.status) && res.json?.code === '42501'
+const daysAgo = (n) => new Date(Date.now() - n * 864e5)
+const day = (n) => daysAgo(n).toISOString().slice(0, 10)
+const list = (query = '') => `/products${query ? `?${query}` : ''}`
+const search = (text) => list(`search=${encodeURIComponent(text)}`)
+const total = (n) => (res) => res.json.data.total === n
+
+const alice = await createUser('alice')
+const adam = await createUser('adam')
+const bella = await createUser('bella')
+const joiner = await createUser('joiner')
+const loner = await createUser('loner')
+
 await t('GET /products', 'missing token', '401 UNAUTHORIZED', 'GET', '/products')
 await t('GET /products', 'non-Bearer scheme', '401 UNAUTHORIZED', 'GET', '/products', { token: 'Basic abc' })
 await t('GET /products', 'garbage token', '401 UNAUTHORIZED', 'GET', '/products', { token: 'not.a.jwt' })
 await t('GET /products', 'anon key as Bearer', '401 UNAUTHORIZED', 'GET', '/products', { token: ANON_JWT })
-await t('POST /teams/memberships', 'missing token', '401 UNAUTHORIZED', 'POST', '/teams/memberships', { body: { inviteCode: 'ALPHA234' } })
+await t('POST /teams/memberships', 'missing token', '401 UNAUTHORIZED', 'POST', '/teams/memberships', { body: { inviteCode: 'ABCDEFGH' } })
 await t('GET /teams/me', 'missing token', '401 UNAUTHORIZED', 'GET', '/teams/me')
-await t('GET /products/unknown/x', 'unknown route', '404 NOT_FOUND', 'GET', '/products/x/y/z', { token: alice })
-await t('GET /products', 'CORS header on response', '200', 'GET', '/products', { token: alice }, (r) => r.headers.get('access-control-allow-origin') === '*')
+await t('GET /products/unknown/x', 'unknown route', '404 NOT_FOUND', 'GET', '/products/x/y/z', { token: alice.token })
+await t('GET /products', 'CORS header on response', '200', 'GET', '/products', { token: alice.token }, (res) => res.headers.get('access-control-allow-origin') === '*')
 
-// --- teams --------------------------------------------------------------------
-await t('GET /teams/me', 'member (Alice)', '200', 'GET', '/teams/me', { token: alice }, (r) => r.json.data.inviteCode === 'ALPHA234' && r.json.data.members.length === 2)
-await t('GET /teams/me', 'user without team', '404 NO_TEAM', 'GET', '/teams/me', { token: loner })
-await t('POST /teams', 'empty name', '400 VALIDATION_ERROR', 'POST', '/teams', { token: creator, body: { name: '   ' } })
-await t('POST /teams', 'missing name', '400 VALIDATION_ERROR', 'POST', '/teams', { token: creator, body: {} })
-await t('POST /teams', 'invalid JSON', '400 INVALID_JSON', 'POST', '/teams', { token: creator, rawBody: '{oops' })
-await t('POST /teams', 'unknown field', '400 VALIDATION_ERROR', 'POST', '/teams', { token: creator, body: { name: 'X', inviteCode: 'AAAAAAAA' } })
-await t('POST /teams', 'name > 100 chars', '400 VALIDATION_ERROR', 'POST', '/teams', { token: creator, body: { name: 'x'.repeat(101) } })
-await t('POST /teams', 'happy path', '201', 'POST', '/teams', { token: creator, body: { name: 'Team Gamma' } }, (r) => /^[A-HJ-NP-Z2-9]{8}$/.test(r.json.data.inviteCode))
-await t('POST /teams', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams', { token: creator, body: { name: 'Another' } })
-await t('GET /teams/me', 'creator sees new team', '200', 'GET', '/teams/me', { token: creator }, (r) => r.json.data.name === 'Team Gamma' && r.json.data.members.length === 1)
-await t('POST /teams/memberships', 'unknown code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner, body: { inviteCode: 'ZZZZZZZZ' } }, (r) => r.json.error.message === 'Invalid invite code')
-await t('POST /teams/memberships', 'malformed code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner, body: { inviteCode: '0O1I' } }, (r) => r.json.error.message === 'Invalid invite code')
-await t('POST /teams/memberships', 'missing inviteCode', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner, body: {} })
-await t('POST /teams/memberships', 'happy path (lowercase, spaces)', '201', 'POST', '/teams/memberships', { token: joiner, body: { inviteCode: ' beta2345 ' } }, (r) => r.json.data.name === 'Team Beta')
-await t('POST /teams/memberships', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner, body: { inviteCode: 'ALPHA234' } })
-await t('POST /teams/memberships', 'name in body (no op switching)', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: loner, body: { name: 'X' } })
-await t('POST /teams/create', 'old route removed', '404 NOT_FOUND', 'POST', '/teams/create', { token: loner, body: { name: 'X' } })
-await t('POST /teams/join', 'old route removed', '404 NOT_FOUND', 'POST', '/teams/join', { token: loner, body: { inviteCode: 'ALPHA234' } })
-await t('GET /products', 'joiner now sees Beta products', '200', 'GET', '/products', { token: joiner }, (r) => r.json.data.total === 3 && r.json.data.items.every((p) => p.teamId !== ALPHA))
+await t('GET /teams/me', 'user without team', '404 NO_TEAM', 'GET', '/teams/me', { token: loner.token })
+await t('POST /teams', 'empty name', '400 VALIDATION_ERROR', 'POST', '/teams', { token: alice.token, body: { name: '   ' } })
+await t('POST /teams', 'missing name', '400 VALIDATION_ERROR', 'POST', '/teams', { token: alice.token, body: {} })
+await t('POST /teams', 'invalid JSON', '400 INVALID_JSON', 'POST', '/teams', { token: alice.token, rawBody: '{oops' })
+await t('POST /teams', 'unknown field', '400 VALIDATION_ERROR', 'POST', '/teams', { token: alice.token, body: { name: 'X', inviteCode: 'AAAAAAAA' } })
+await t('POST /teams', 'name > 100 chars', '400 VALIDATION_ERROR', 'POST', '/teams', { token: alice.token, body: { name: 'x'.repeat(101) } })
+const alphaName = `Alpha ${stamp}`
+const betaName = `Beta ${stamp}`
+const alphaRes = await t('POST /teams', 'happy path (Alice)', '201', 'POST', '/teams', { token: alice.token, body: { name: `  ${alphaName}  ` } }, (res) => res.json.data.name === alphaName && /^[A-HJ-NP-Z2-9]{8}$/.test(res.json.data.inviteCode))
+const betaRes = await t('POST /teams', 'happy path (Bella)', '201', 'POST', '/teams', { token: bella.token, body: { name: betaName } })
+const ALPHA = alphaRes.json?.data?.id
+const BETA = betaRes.json?.data?.id
+const alphaCode = alphaRes.json?.data?.inviteCode
+const betaCode = betaRes.json?.data?.inviteCode
+if (!ALPHA || !BETA) throw new Error('could not create the test teams')
 
-// --- products: list -------------------------------------------------------------
-const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10)
-await t('GET /products', 'default (excludes deleted)', '200', 'GET', '/products', { token: alice }, (r) => r.json.data.total === 3 && r.json.data.items.every((p) => p.status !== 'deleted') && r.json.data.pageSize === 10)
-await t('GET /products', 'author embedded', '200', 'GET', '/products', { token: alice }, (r) => r.json.data.items.every((p) => p.author && p.author.fullName))
-await t('GET /products', 'ordered by createdAt desc', '200', 'GET', '/products', { token: alice }, (r) => r.json.data.items.every((p, i, a) => i === 0 || a[i - 1].createdAt >= p.createdAt))
-await t('GET /products', 'status=deleted', '200', 'GET', '/products?status=deleted', { token: alice }, (r) => r.json.data.total === 2 && r.json.data.items.every((p) => p.status === 'deleted'))
-await t('GET /products', 'status=draft', '200', 'GET', '/products?status=draft', { token: alice }, (r) => r.json.data.total === 2)
-await t('GET /products', 'page=2&pageSize=1', '200', 'GET', '/products?page=2&pageSize=1', { token: alice }, (r) => r.json.data.items.length === 1 && r.json.data.total === 3)
-await t('GET /products', 'page past the end', '200', 'GET', '/products?page=99', { token: alice }, (r) => r.json.data.items.length === 0 && r.json.data.total === 3)
-await t('GET /products', 'search=chair', '200', 'GET', '/products?search=chair', { token: alice }, (r) => r.json.data.total === 1 && r.json.data.items[0].title === 'Ergonomic Chair')
-await t('GET /products', 'search websearch "keyboard or lamp"', '200', 'GET', `/products?search=${encodeURIComponent('keyboard or lamp')}`, { token: alice }, (r) => r.json.data.total === 1)
-await t('GET /products', 'search -chair (negation)', '200', 'GET', `/products?search=${encodeURIComponent('desk -standing')}`, { token: alice }, (r) => r.json.data.total === 0)
-await t('GET /products', 'search Beta title as Alice', '200', 'GET', '/products?search=espresso', { token: alice }, (r) => r.json.data.total === 0)
-await t('GET /products', 'createdBy=Alice', '200', 'GET', `/products?createdBy=${ALICE}`, { token: alice }, (r) => r.json.data.total === 2 && r.json.data.items.every((p) => p.createdBy === ALICE))
-await t('GET /products', 'createdFrom (last 4 days)', '200', 'GET', `/products?createdFrom=${day(4)}`, { token: alice }, (r) => r.json.data.total === 2)
-await t('GET /products', 'createdTo (date, inclusive)', '200', 'GET', `/products?createdTo=${day(5)}`, { token: alice }, (r) => r.json.data.total === 1)
-await t('GET /products', 'createdFrom+createdTo datetime', '200', 'GET', `/products?createdFrom=${encodeURIComponent(new Date(Date.now() - 11 * 864e5).toISOString())}&createdTo=${encodeURIComponent(new Date(Date.now() - 9 * 864e5).toISOString())}`, { token: alice }, (r) => r.json.data.total === 1)
-await t('GET /products', 'createdFrom > createdTo', '400 VALIDATION_ERROR', 'GET', `/products?createdFrom=${day(1)}&createdTo=${day(5)}`, { token: alice })
-await t('GET /products', 'pageSize=51', '400 VALIDATION_ERROR', 'GET', '/products?pageSize=51', { token: alice })
-await t('GET /products', 'page=0', '400 VALIDATION_ERROR', 'GET', '/products?page=0', { token: alice })
-await t('GET /products', 'status=bogus', '400 VALIDATION_ERROR', 'GET', '/products?status=bogus', { token: alice })
-await t('GET /products', 'createdBy not a uuid', '400 VALIDATION_ERROR', 'GET', '/products?createdBy=abc', { token: alice })
-await t('GET /products', 'createdFrom not a date', '400 VALIDATION_ERROR', 'GET', '/products?createdFrom=yesterday', { token: alice })
-await t('GET /products', 'Bella sees only Beta', '200', 'GET', '/products', { token: bella }, (r) => r.json.data.items.every((p) => p.teamId !== ALPHA))
-await t('GET /products', 'user without team', '200', 'GET', '/products', { token: loner }, (r) => r.json.data.total === 0)
+await t('POST /teams', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams', { token: alice.token, body: { name: 'Another' } })
+await t('POST /teams/memberships', 'Adam joins Alpha', '201', 'POST', '/teams/memberships', { token: adam.token, body: { inviteCode: alphaCode } }, (res) => res.json.data.id === ALPHA)
+await t('GET /teams/me', 'Alice sees team and members', '200', 'GET', '/teams/me', { token: alice.token }, (res) => res.json.data.id === ALPHA && res.json.data.inviteCode === alphaCode && res.json.data.members.length === 2)
+await t('POST /teams/memberships', 'unknown code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: 'ZZZZZZZZ' } }, (res) => res.json.error.message === 'Invalid invite code')
+await t('POST /teams/memberships', 'malformed code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: '0O1I' } }, (res) => res.json.error.message === 'Invalid invite code')
+await t('POST /teams/memberships', 'code > 32 chars', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: 'A'.repeat(33) } })
+await t('POST /teams/memberships', 'missing inviteCode', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: {} })
+await t('POST /teams/memberships', 'happy path (lowercase, spaces)', '201', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: ` ${betaCode.toLowerCase()} ` } }, (res) => res.json.data.id === BETA)
+await t('POST /teams/memberships', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: alphaCode } })
+await t('POST /teams/memberships', 'name in body (no op switching)', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: loner.token, body: { name: 'X' } })
+await t('POST /teams/create', 'old route removed', '404 NOT_FOUND', 'POST', '/teams/create', { token: loner.token, body: { name: 'X' } })
+await t('POST /teams/join', 'old route removed', '404 NOT_FOUND', 'POST', '/teams/join', { token: loner.token, body: { inviteCode: alphaCode } })
 
-// --- products: read -------------------------------------------------------------
-await t('GET /products/:id', 'own product', '200', 'GET', `/products/${P_ALPHA_DRAFT}`, { token: alice }, (r) => r.json.data.author.id === ALICE)
-await t('GET /products/:id', 'own soft-deleted product', '200', 'GET', `/products/${P_ALPHA_DELETED}`, { token: alice }, (r) => r.json.data.status === 'deleted')
-await t('GET /products/:id', 'other team product', '404 NOT_FOUND', 'GET', `/products/${P_BETA_DRAFT}`, { token: alice })
-await t('GET /products/:id', 'non-existent id', '404 NOT_FOUND', 'GET', '/products/00000000-0000-0000-0000-000000000000', { token: alice })
-await t('GET /products/:id', 'invalid id', '400 VALIDATION_ERROR', 'GET', '/products/not-a-uuid', { token: alice })
+const fixtures = await insertFixtures([
+  { team_id: ALPHA, created_by: alice.id, title: 'Ergonomic Chair', description: 'Adjustable lumbar support', status: 'draft', created_at: daysAgo(10).toISOString() },
+  { team_id: ALPHA, created_by: adam.id, title: 'Standing Desk', description: 'Electric height adjustment', status: 'active', created_at: daysAgo(6).toISOString() },
+  { team_id: ALPHA, created_by: alice.id, title: 'Mechanical Keyboard', description: 'Hot-swappable switches', status: 'draft', created_at: daysAgo(3).toISOString() },
+  { team_id: ALPHA, created_by: adam.id, title: 'Old Lamp', description: 'Brass desk lamp', status: 'deleted', created_at: daysAgo(2).toISOString() },
+  { team_id: BETA, created_by: bella.id, title: 'Coffee Grinder', description: 'Burr grinder for espresso', status: 'draft', created_at: daysAgo(1).toISOString() },
+])
+const P_CHAIR = fixtures['Ergonomic Chair']
+const P_DESK = fixtures['Standing Desk']
+const P_KEYBOARD = fixtures['Mechanical Keyboard']
+const P_LAMP = fixtures['Old Lamp']
+const P_GRINDER = fixtures['Coffee Grinder']
 
-// --- products: create -----------------------------------------------------------
-const created = await t('POST /products', 'happy path (no image -> imageUrl null)', '201', 'POST', '/products', { token: alice, body: { title: 'Desk Organizer', description: 'Bamboo tray' } }, (r) => r.json.data.status === 'draft' && r.json.data.createdBy === ALICE && r.json.data.teamId === ALPHA && r.json.data.imageUrl === null && 'imagePath' in r.json.data)
+await t('GET /products', 'joiner sees only Beta products', '200', 'GET', '/products', { token: joiner.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_GRINDER)
+await t('GET /products', 'default (excludes deleted)', '200', 'GET', '/products', { token: alice.token }, (res) => res.json.data.total === 3 && res.json.data.items.every((p) => p.status !== 'deleted' && p.teamId === ALPHA) && res.json.data.pageSize === 10)
+await t('GET /products', 'author embedded', '200', 'GET', '/products', { token: alice.token }, (res) => res.json.data.items.every((p) => p.author?.fullName))
+await t('GET /products', 'ordered by createdAt desc', '200', 'GET', '/products', { token: alice.token }, (res) => res.json.data.items.map((p) => p.id).join() === [P_KEYBOARD, P_DESK, P_CHAIR].join())
+await t('GET /products', 'status=deleted', '200', 'GET', list('status=deleted'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_LAMP)
+await t('GET /products', 'status=draft', '200', 'GET', list('status=draft'), { token: alice.token }, total(2))
+await t('GET /products', 'status=active', '200', 'GET', list('status=active'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_DESK)
+await t('GET /products', 'page=2&pageSize=1', '200', 'GET', list('page=2&pageSize=1'), { token: alice.token }, (res) => res.json.data.items.length === 1 && res.json.data.items[0].id === P_DESK && res.json.data.total === 3)
+await t('GET /products', 'page past the end', '200', 'GET', list('page=99'), { token: alice.token }, (res) => res.json.data.items.length === 0 && res.json.data.total === 3)
+await t('GET /products', 'search=chair', '200', 'GET', search('chair'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_CHAIR)
+await t('GET /products', 'search prefix "chai"', '200', 'GET', search('chai'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_CHAIR)
+await t('GET /products', 'search prefix "ERGO" (case-insensitive)', '200', 'GET', search('ERGO'), { token: alice.token }, total(1))
+await t('GET /products', 'search prefix in description "lumb"', '200', 'GET', search('lumb'), { token: alice.token }, total(1))
+await t('GET /products', 'search websearch OR "keyb or chai"', '200', 'GET', search('keyb or chai'), { token: alice.token }, total(2))
+await t('GET /products', 'search websearch AND "desk height"', '200', 'GET', search('desk height'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_DESK)
+await t('GET /products', 'search websearch negation "desk -stand"', '200', 'GET', search('desk -stand'), { token: alice.token }, total(0))
+await t('GET /products', 'search websearch phrase "\\"mechanical keyb\\""', '200', 'GET', search('"mechanical keyb"'), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_KEYBOARD)
+await t('GET /products', 'search phrase in wrong order', '200', 'GET', search('"keyboard mechanical"'), { token: alice.token }, total(0))
+await t('GET /products', 'search quotes and operators only', '200', 'GET', search('" \' & | ! :*'), { token: alice.token }, total(0))
+await t('GET /products', 'search Beta title as Alice', '200', 'GET', search('espresso'), { token: alice.token }, total(0))
+await t('GET /products', 'search status=deleted + "lamp"', '200', 'GET', list(`status=deleted&search=lamp`), { token: alice.token }, total(1))
+await t('GET /products', 'createdBy=Alice', '200', 'GET', list(`createdBy=${alice.id}`), { token: alice.token }, (res) => res.json.data.total === 2 && res.json.data.items.every((p) => p.createdBy === alice.id))
+await t('GET /products', 'createdFrom (last 4 days)', '200', 'GET', list(`createdFrom=${day(4)}`), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_KEYBOARD)
+await t('GET /products', 'createdTo (date, inclusive)', '200', 'GET', list(`createdTo=${day(6)}`), { token: alice.token }, total(2))
+await t('GET /products', 'createdFrom+createdTo datetime', '200', 'GET', list(`createdFrom=${encodeURIComponent(daysAgo(11).toISOString())}&createdTo=${encodeURIComponent(daysAgo(9).toISOString())}`), { token: alice.token }, (res) => res.json.data.total === 1 && res.json.data.items[0].id === P_CHAIR)
+await t('GET /products', 'createdFrom > createdTo', '400 VALIDATION_ERROR', 'GET', list(`createdFrom=${day(1)}&createdTo=${day(5)}`), { token: alice.token })
+await t('GET /products', 'pageSize=51', '400 VALIDATION_ERROR', 'GET', list('pageSize=51'), { token: alice.token })
+await t('GET /products', 'page=0', '400 VALIDATION_ERROR', 'GET', list('page=0'), { token: alice.token })
+await t('GET /products', 'status=bogus', '400 VALIDATION_ERROR', 'GET', list('status=bogus'), { token: alice.token })
+await t('GET /products', 'createdBy not a uuid', '400 VALIDATION_ERROR', 'GET', list('createdBy=abc'), { token: alice.token })
+await t('GET /products', 'createdFrom not a date', '400 VALIDATION_ERROR', 'GET', list('createdFrom=yesterday'), { token: alice.token })
+await t('GET /products', 'Bella sees only Beta', '200', 'GET', '/products', { token: bella.token }, (res) => res.json.data.total === 1 && res.json.data.items.every((p) => p.teamId === BETA))
+await t('GET /products', 'user without team', '200', 'GET', '/products', { token: loner.token }, total(0))
+
+await t('GET /products/:id', 'own product', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.author.id === alice.id)
+await t('GET /products/:id', 'own soft-deleted product', '200', 'GET', `/products/${P_LAMP}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))
+await t('GET /products/:id', 'other team product', '404 NOT_FOUND', 'GET', `/products/${P_GRINDER}`, { token: alice.token })
+await t('GET /products/:id', 'non-existent id', '404 NOT_FOUND', 'GET', `/products/${MISSING_ID}`, { token: alice.token })
+await t('GET /products/:id', 'invalid id', '400 VALIDATION_ERROR', 'GET', '/products/not-a-uuid', { token: alice.token })
+
+const created = await t('POST /products', 'happy path (no image -> imageUrl null)', '201', 'POST', '/products', { token: alice.token, body: { title: '  Desk Organizer  ', description: 'Bamboo tray' } }, (res) => res.json.data.title === 'Desk Organizer' && res.json.data.status === 'draft' && res.json.data.createdBy === alice.id && res.json.data.teamId === ALPHA && res.json.data.imageUrl === null && 'imagePath' in res.json.data && Math.abs(Date.parse(res.json.data.createdAt) - Date.now()) < 60_000)
 const newId = created.json?.data?.id
+await t('POST /products', 'empty description -> null', '201', 'POST', '/products', { token: alice.token, body: { title: 'Blank description', description: '' } }, (res) => res.json.data.description === null)
+await t('POST /products', 'whitespace description -> null', '201', 'POST', '/products', { token: alice.token, body: { title: 'Spaces description', description: '   \n  ' } }, (res) => res.json.data.description === null)
+await t('POST /products', 'description trimmed', '201', 'POST', '/products', { token: alice.token, body: { title: 'Trimmed description', description: '  text  ' } }, (res) => res.json.data.description === 'text')
+await t('POST /products', 'description > 5000 chars', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', description: 'x'.repeat(5001) } })
 
-// upload two real images as Alice through the Storage API
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new TextEncoder().encode(String(stamp))])
-for (const name of ['organizer.png', 'lamp.png']) {
-  const up = await fetch(`${API}/storage/v1/object/product-images/${ALPHA}/${name}`, {
+const uploadedPaths = []
+async function upload(path, contentType, token = alice.token) {
+  const res = await fetch(`${API}/storage/v1/object/product-images/${path}`, {
     method: 'POST',
-    headers: { apikey: KEY, Authorization: `Bearer ${alice}`, 'Content-Type': 'image/png', 'x-upsert': 'true' },
+    headers: { apikey: KEY, Authorization: `Bearer ${token}`, 'Content-Type': contentType },
     body: PNG,
   })
+  if (res.ok) uploadedPaths.push(path)
+  return res
+}
+for (const name of ['organizer.png', 'lamp.png']) {
+  const up = await upload(`${ALPHA}/${name}`, 'image/png')
   if (!up.ok) throw new Error(`upload failed: ${up.status} ${await up.text()}`)
 }
+{
+  const gif = await upload(`${ALPHA}/animated.gif`, 'image/gif')
+  record('Storage upload', 'image/gif rejected by bucket', 'not 2xx', `${gif.status}`, !gif.ok)
+  const jpeg = await upload(`${ALPHA}/photo.jpg`, 'image/jpeg')
+  record('Storage upload', 'image/jpeg accepted by bucket', '200', `${jpeg.status}`, jpeg.ok)
+  const otherTeam = await upload(`${BETA}/intruder.png`, 'image/png')
+  record('Storage upload', 'other team folder rejected', 'not 2xx', `${otherTeam.status}`, !otherTeam.ok)
+}
+
 const SIGNED_PREFIX = `${API}/storage/v1/object/sign/product-images/${ALPHA}/`
-const withImage = await t('POST /products', 'with own imagePath -> imageUrl', '201', 'POST', '/products', { token: alice, body: { title: 'Image product one', imagePath: `${ALPHA}/organizer.png` } }, (r) => r.json.data.imagePath === `${ALPHA}/organizer.png` && r.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
+const withImage = await t('POST /products', 'with own imagePath -> imageUrl', '201', 'POST', '/products', { token: alice.token, body: { title: 'Image product one', imagePath: `${ALPHA}/organizer.png` } }, (res) => res.json.data.imagePath === `${ALPHA}/organizer.png` && res.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
 const imageId = withImage.json?.data?.id
-await t('POST /products', 'second image product', '201', 'POST', '/products', { token: alice, body: { title: 'Image product two', imagePath: `${ALPHA}/lamp.png` } }, (r) => r.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
-await t('POST /products', 'imagePath to missing file -> imageUrl null', '201', 'POST', '/products', { token: alice, body: { title: 'Image product missing', imagePath: `${ALPHA}/missing.png` } }, (r) => r.json.data.imagePath === `${ALPHA}/missing.png` && r.json.data.imageUrl === null)
+await t('POST /products', 'second image product', '201', 'POST', '/products', { token: alice.token, body: { title: 'Image product two', imagePath: `${ALPHA}/lamp.png` } }, (res) => res.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
+await t('POST /products', 'imagePath to missing file -> imageUrl null', '201', 'POST', '/products', { token: alice.token, body: { title: 'Image product missing', imagePath: `${ALPHA}/missing.webp` } }, (res) => res.json.data.imagePath === `${ALPHA}/missing.webp` && res.json.data.imageUrl === null)
+await t('POST /products', 'imagePath .jpeg accepted', '201', 'POST', '/products', { token: alice.token, body: { title: 'Jpeg path', imagePath: `${ALPHA}/photo.JPEG` } })
 {
   const url = withImage.json?.data?.imageUrl
   const res = url ? await fetch(url) : null
@@ -175,56 +280,97 @@ await t('POST /products', 'imagePath to missing file -> imageUrl null', '201', '
   const token = url ? new URL(url).searchParams.get('token') : null
   const payload = token ? JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) : {}
   const ttl = payload.exp - payload.iat
-  const pass = res?.status === 200 && same && ttl === 3600
-  if (!pass) failures++
-  rows.push(['GET imageUrl (signed)', 'open URL without auth; bytes match; TTL', '200, same bytes, 3600s', `${res?.status} sameBytes=${same} ttl=${ttl}s`, pass ? 'PASS' : 'FAIL'])
+  record('GET imageUrl (signed)', 'open URL without auth; bytes match; TTL', '200, same bytes, 3600s', `${res?.status} sameBytes=${same} ttl=${ttl}s`, res?.status === 200 && same && ttl === 3600)
 }
-await t('GET /products/:id', 'imageUrl on single product', '200', 'GET', `/products/${imageId}`, { token: alice }, (r) => r.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
-await t('GET /products', 'list: imageUrl per item (batch)', '200', 'GET', `/products?search=${encodeURIComponent('image product')}&status=draft`, { token: alice }, (r) => {
-  const byTitle = Object.fromEntries(r.json.data.items.map((p) => [p.title, p]))
-  return r.json.data.total === 3
+await t('GET /products/:id', 'imageUrl on single product', '200', 'GET', `/products/${imageId}`, { token: alice.token }, (res) => res.json.data.imageUrl?.startsWith(SIGNED_PREFIX))
+await t('GET /products', 'list: imageUrl per item (batch)', '200', 'GET', list(`search=${encodeURIComponent('image product')}&status=draft`), { token: alice.token }, (res) => {
+  const byTitle = Object.fromEntries(res.json.data.items.map((p) => [p.title, p]))
+  return res.json.data.total === 3
     && byTitle['Image product one'].imageUrl?.includes('organizer.png')
     && byTitle['Image product two'].imageUrl?.includes('lamp.png')
     && byTitle['Image product missing'].imageUrl === null
 })
-await t('GET /products', 'list: items without image have imageUrl null', '200', 'GET', '/products?status=active', { token: alice }, (r) => r.json.data.items.every((p) => p.imagePath === null && p.imageUrl === null))
-await t('POST /products', 'imagePath in other team folder', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice, body: { title: 'x', imagePath: 'bbbbbbbb-0000-0000-0000-000000000002/x.png' } })
-await t('POST /products', 'status=active in body', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice, body: { title: 'x', status: 'active' } })
-await t('POST /products', 'teamId in body', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice, body: { title: 'x', teamId: 'bbbbbbbb-0000-0000-0000-000000000002' } })
-await t('POST /products', 'empty title', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice, body: { title: '  ' } })
-await t('POST /products', 'title wrong type', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice, body: { title: 42 } })
-await t('POST /products', 'invalid JSON', '400 INVALID_JSON', 'POST', '/products', { token: alice, rawBody: 'nope' })
-await t('POST /products', 'user without team', '403 NO_TEAM', 'POST', '/products', { token: loner, body: { title: 'x' } })
+await t('GET /products', 'list: items without image have imageUrl null', '200', 'GET', list('status=active'), { token: alice.token }, (res) => res.json.data.items.every((p) => p.imagePath === null && p.imageUrl === null))
+await t('POST /products', 'imagePath in other team folder', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: `${BETA}/x.png` } }, (res) => res.json.error.message.includes('team folder'))
+await t('POST /products', 'imagePath .gif', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: `${ALPHA}/x.gif` } })
+await t('POST /products', 'imagePath without extension', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: `${ALPHA}/x` } })
+await t('POST /products', 'imagePath without team folder', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: 'x.png' } })
+await t('POST /products', 'imagePath nested folder', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: `${ALPHA}/a/x.png` } })
+await t('POST /products', 'imagePath with ..', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: `${ALPHA}/../x.png` } })
+await t('POST /products', 'imagePath empty string', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', imagePath: '' } })
+await t('POST /products', 'status=active in body', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', status: 'active' } })
+await t('POST /products', 'teamId in body', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', teamId: BETA } })
+await t('POST /products', 'createdAt in body', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', createdAt: daysAgo(30).toISOString() } })
+await t('POST /products', 'empty title', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: '  ' } })
+await t('POST /products', 'title > 200 chars', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x'.repeat(201) } })
+await t('POST /products', 'title wrong type', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 42 } })
+await t('POST /products', 'invalid JSON', '400 INVALID_JSON', 'POST', '/products', { token: alice.token, rawBody: 'nope' })
+await t('POST /products', 'user without team', '403 NO_TEAM', 'POST', '/products', { token: loner.token, body: { title: 'x' } })
 
-// --- products: update -----------------------------------------------------------
-await t('PATCH /products/:id', 'edit own draft', '200', 'PATCH', `/products/${newId}`, { token: alice, body: { title: 'Desk Organizer v2', description: null } }, (r) => r.json.data.title === 'Desk Organizer v2' && r.json.data.description === null)
-await t('PATCH /products/:id', 'set imagePath -> imageUrl', '200', 'PATCH', `/products/${newId}`, { token: alice, body: { imagePath: `${ALPHA}/lamp.png` } }, (r) => r.json.data.imageUrl?.includes('lamp.png'))
-await t('PATCH /products/:id', 'clear imagePath -> imageUrl null', '200', 'PATCH', `/products/${newId}`, { token: alice, body: { imagePath: null } }, (r) => r.json.data.imagePath === null && r.json.data.imageUrl === null)
-await t('PATCH /products/:id', 'teammate edits draft', '200', 'PATCH', `/products/${newId}`, { token: adam, body: { description: 'Edited by Adam' } }, (r) => r.json.data.createdBy === ALICE)
-await t('PATCH /products/:id', 'empty body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice, body: {} })
-await t('PATCH /products/:id', 'status in body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice, body: { status: 'active' } })
-await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice, body: { imagePath: 'bbbbbbbb-0000-0000-0000-000000000002/x.png' } })
-await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_ALPHA_ACTIVE}`, { token: alice, body: { title: 'x' } })
-await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_ALPHA_DELETED}`, { token: alice, body: { title: 'x' } })
-await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_BETA_DRAFT}`, { token: alice, body: { title: 'hacked' } })
+await t('PATCH /products/:id', 'edit own draft', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { title: 'Desk Organizer v2', description: null } }, (res) => res.json.data.title === 'Desk Organizer v2' && res.json.data.description === null)
+await t('PATCH /products/:id', 'whitespace description -> null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { description: '   ' } }, (res) => res.json.data.description === null)
+await t('PATCH /products/:id', 'set imagePath -> imageUrl', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${ALPHA}/lamp.png` } }, (res) => res.json.data.imageUrl?.includes('lamp.png'))
+await t('PATCH /products/:id', 'clear imagePath -> imageUrl null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null && res.json.data.imageUrl === null)
+await t('PATCH /products/:id', 'imagePath .gif', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${ALPHA}/x.gif` } })
+await t('PATCH /products/:id', 'teammate edits draft', '200', 'PATCH', `/products/${newId}`, { token: adam.token, body: { description: 'Edited by Adam' } }, (res) => res.json.data.createdBy === alice.id && res.json.data.description === 'Edited by Adam')
+await t('PATCH /products/:id', 'empty body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: {} })
+await t('PATCH /products/:id', 'status in body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { status: 'active' } })
+await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${BETA}/x.png` } })
+await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_DESK}`, { token: alice.token, body: { title: 'x' } })
+await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_LAMP}`, { token: alice.token, body: { title: 'x' } })
+await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { title: 'hacked' } })
+await t('PATCH /products/:id', 'non-existent id', '404 NOT_FOUND', 'PATCH', `/products/${MISSING_ID}`, { token: alice.token, body: { title: 'x' } })
 
-// --- products: publish / delete -------------------------------------------------
-await t('POST /products/:id/publish', 'draft -> active', '200', 'POST', `/products/${newId}/publish`, { token: alice }, (r) => r.json.data.status === 'active')
-await t('POST /products/:id/publish', 'already active', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${newId}/publish`, { token: alice })
-await t('PATCH /products/:id', 'edit after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${newId}`, { token: alice, body: { title: 'x' } })
-await t('POST /products/:id/publish', 'deleted product', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${P_ALPHA_DELETED}/publish`, { token: alice })
-await t('POST /products/:id/publish', 'other team product', '404 NOT_FOUND', 'POST', `/products/${P_BETA_DRAFT}/publish`, { token: alice })
-await t('DELETE /products/:id', 'active -> deleted', '200', 'DELETE', `/products/${newId}`, { token: alice }, (r) => r.json.data.status === 'deleted' && Boolean(r.json.data.deletedAt))
-await t('DELETE /products/:id', 'already deleted', '400 INVALID_STATUS_TRANSITION', 'DELETE', `/products/${newId}`, { token: alice })
-await t('DELETE /products/:id', 'draft -> deleted', '200', 'DELETE', `/products/${P_ALPHA_DRAFT}`, { token: alice }, (r) => r.json.data.status === 'deleted')
-await t('DELETE /products/:id', 'other team product', '404 NOT_FOUND', 'DELETE', `/products/${P_BETA_DRAFT}`, { token: alice })
-await t('GET /products/:id', 'Beta product untouched (Bella)', '200', 'GET', `/products/${P_BETA_DRAFT}`, { token: bella }, (r) => r.json.data.status === 'draft' && r.json.data.title === 'Coffee Grinder')
-await t('GET /products', 'deleted product hidden by default', '200', 'GET', '/products', { token: alice }, (r) => !r.json.data.items.some((p) => p.id === newId))
+await t('POST /products/:id/publish', 'draft -> active', '200', 'POST', `/products/${newId}/publish`, { token: alice.token }, (res) => res.json.data.status === 'active')
+await t('POST /products/:id/publish', 'already active', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${newId}/publish`, { token: alice.token })
+await t('PATCH /products/:id', 'edit after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${newId}`, { token: alice.token, body: { title: 'x' } })
+await t('POST /products/:id/publish', 'deleted product', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${P_LAMP}/publish`, { token: alice.token })
+await t('POST /products/:id/publish', 'other team product', '404 NOT_FOUND', 'POST', `/products/${P_GRINDER}/publish`, { token: alice.token })
+await t('DELETE /products/:id', 'active -> deleted', '200', 'DELETE', `/products/${newId}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))
+await t('DELETE /products/:id', 'already deleted', '400 INVALID_STATUS_TRANSITION', 'DELETE', `/products/${newId}`, { token: alice.token })
+await t('DELETE /products/:id', 'draft -> deleted', '200', 'DELETE', `/products/${P_KEYBOARD}`, { token: alice.token }, (res) => res.json.data.status === 'deleted')
+await t('DELETE /products/:id', 'other team product', '404 NOT_FOUND', 'DELETE', `/products/${P_GRINDER}`, { token: alice.token })
+await t('GET /products/:id', 'Beta product untouched (Bella)', '200', 'GET', `/products/${P_GRINDER}`, { token: bella.token }, (res) => res.json.data.status === 'draft' && res.json.data.title === 'Coffee Grinder')
+await t('GET /products', 'deleted products hidden by default', '200', 'GET', '/products', { token: alice.token }, (res) => !res.json.data.items.some((p) => p.id === newId || p.id === P_KEYBOARD))
 
-// --- output -----------------------------------------------------------------------
+const restProducts = '/products?select=id,title,created_at,updated_at,deleted_at,status'
+await r('PostgREST insert', 'allowed columns; created_at is now', '201, created_at ~ now', 'POST', restProducts, { token: alice.token, body: { team_id: ALPHA, created_by: alice.id, title: 'Direct insert' } }, (res) => res.status === 201 && Math.abs(Date.parse(res.json[0].created_at) - Date.now()) < 60_000 && res.json[0].status === 'draft')
+for (const [column, value] of [
+  ['created_at', daysAgo(30).toISOString()],
+  ['updated_at', daysAgo(30).toISOString()],
+  ['deleted_at', daysAgo(30).toISOString()],
+  ['status', 'active'],
+  ['id', crypto.randomUUID()],
+]) {
+  await r('PostgREST insert', `sets ${column}`, '42501 permission denied', 'POST', restProducts, { token: alice.token, body: { team_id: ALPHA, created_by: alice.id, title: 'Forged', [column]: value } }, isPermissionDenied)
+}
+await r('PostgREST update', 'allowed column (title on draft)', '200', 'PATCH', `/products?id=eq.${P_CHAIR}&select=id,title`, { token: alice.token, body: { title: 'Ergonomic Chair v2' } }, (res) => res.status === 200 && res.json[0]?.title === 'Ergonomic Chair v2')
+for (const [column, value] of [
+  ['created_at', daysAgo(30).toISOString()],
+  ['updated_at', daysAgo(30).toISOString()],
+  ['deleted_at', daysAgo(30).toISOString()],
+  ['team_id', BETA],
+  ['created_by', adam.id],
+  ['id', crypto.randomUUID()],
+]) {
+  await r('PostgREST update', `sets ${column}`, '42501 permission denied', 'PATCH', `/products?id=eq.${P_CHAIR}`, { token: alice.token, body: { [column]: value } }, isPermissionDenied)
+}
+await r('PostgREST delete', 'hard delete', '42501 permission denied', 'DELETE', `/products?id=eq.${P_CHAIR}`, { token: alice.token }, isPermissionDenied)
+await r('PostgREST select', 'other team rows hidden', '200, empty', 'GET', `/products?id=eq.${P_GRINDER}&select=id`, { token: alice.token }, (res) => res.status === 200 && res.json.length === 0)
+await t('GET /products/:id', 'chair created_at unchanged', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.title === 'Ergonomic Chair v2' && Math.abs(Date.parse(res.json.data.createdAt) - daysAgo(10).getTime()) < 120_000)
+
+{
+  const res = await fetch(`${API}/storage/v1/object/product-images`, {
+    method: 'DELETE',
+    headers: { apikey: KEY, Authorization: `Bearer ${alice.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefixes: uploadedPaths }),
+  })
+  if (!res.ok) console.warn(`Could not remove test uploads: ${res.status}`)
+}
+
 const esc = (s) => String(s).replaceAll('|', '\\|')
 console.log('| # | Endpoint | Case | Expected | Actual | Result |')
 console.log('|---|---|---|---|---|---|')
-rows.forEach((r, i) => console.log(`| ${i + 1} | ${r.map(esc).join(' | ')} |`))
+rows.forEach((row, i) => console.log(`| ${i + 1} | ${row.map(esc).join(' | ')} |`))
 console.log(`\nTotal: ${rows.length}, failed: ${failures}`)
 process.exitCode = failures ? 1 : 0
