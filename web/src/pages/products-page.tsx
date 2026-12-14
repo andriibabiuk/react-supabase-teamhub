@@ -1,6 +1,10 @@
-import { useEffect } from 'react'
-import { CalendarX2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarX2, Plus } from 'lucide-react'
+import type { Product } from '@/types/api'
 import { QueryErrorState } from '@/components/feedback/query-error-state'
+import { Button } from '@/components/ui/button'
+import { ProductActionDialog, type ProductAction } from '@/features/products/components/product-action-dialog'
+import { ProductDialog } from '@/features/products/components/product-dialog'
 import { ProductFiltersToolbar } from '@/features/products/components/product-filters-toolbar'
 import { ProductsEmptyState } from '@/features/products/components/products-empty-state'
 import { ProductsPagination } from '@/features/products/components/products-pagination'
@@ -26,7 +30,29 @@ function InvalidDateRangeNotice() {
   )
 }
 
+type ProductDialogState = {
+  open: boolean
+  product: Product | null
+  key: number
+}
+
+type ProductActionState = {
+  open: boolean
+  action: ProductAction
+  product: Product
+  key: number
+}
+
 export function ProductsPage() {
+  const [productDialog, setProductDialog] = useState<ProductDialogState>({ open: false, product: null, key: 0 })
+  const [productAction, setProductAction] = useState<ProductActionState | null>(null)
+
+  const openProductDialog = (product: Product | null) =>
+    setProductDialog((current) => ({ open: true, product, key: current.key + 1 }))
+
+  const openProductAction = (action: ProductAction, product: Product) =>
+    setProductAction((current) => ({ open: true, action, product, key: (current?.key ?? 0) + 1 }))
+
   const { page, filters, setPage, setFilters, clearFilters } = useProductListSearchParams()
   const isRangeInvalid = isDateRangeInvalid(filters)
   const isFiltered = hasActiveFilters(filters)
@@ -64,7 +90,12 @@ export function ProductsPage() {
     if (productPage.total === 0) return <ProductsEmptyState isFiltered={isFiltered} onClearFilters={clearFilters} />
     return (
       <>
-        <ProductsTable products={productPage.items} isUpdating={productsQuery.isPlaceholderData} />
+        <ProductsTable
+          products={productPage.items}
+          isUpdating={productsQuery.isPlaceholderData}
+          onOpenProduct={openProductDialog}
+          onProductAction={openProductAction}
+        />
         <ProductsPagination page={page} pageCount={pageCount} onPageChange={setPage} />
       </>
     )
@@ -77,14 +108,35 @@ export function ProductsPage() {
 
   return (
     <section className="flex min-w-0 flex-col gap-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
-        <p className="text-sm text-muted-foreground" aria-live="polite">
-          {renderProductCount()}
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {renderProductCount()}
+          </p>
+        </div>
+        <Button onClick={() => openProductDialog(null)}>
+          <Plus aria-hidden="true" />
+          New product
+        </Button>
       </div>
       <ProductFiltersToolbar filters={filters} onFiltersChange={setFilters} onClearFilters={clearFilters} />
       {renderContent()}
+      <ProductDialog
+        key={productDialog.key}
+        open={productDialog.open}
+        product={productDialog.product}
+        onOpenChange={(open) => setProductDialog((current) => ({ ...current, open }))}
+      />
+      {productAction && (
+        <ProductActionDialog
+          key={productAction.key}
+          open={productAction.open}
+          action={productAction.action}
+          product={productAction.product}
+          onOpenChange={(open) => setProductAction((current) => current && { ...current, open })}
+        />
+      )}
     </section>
   )
 }
