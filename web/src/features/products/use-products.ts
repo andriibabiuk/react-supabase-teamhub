@@ -5,11 +5,12 @@ import { productQueryKeys } from '@/features/products/product-query-keys'
 
 export const PRODUCTS_PAGE_SIZE = 10
 
-export function useProducts(params: ProductListParams) {
+export function useProducts(params: ProductListParams, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: productQueryKeys.list(params),
     queryFn: () => productsApi.list(params),
     placeholderData: keepPreviousData,
+    enabled,
   })
 }
 

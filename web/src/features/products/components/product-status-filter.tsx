@@ -14,12 +14,10 @@ export function ProductStatusFilter({ status, onStatusChange }: ProductStatusFil
   const handleValueChange = (value: string) => onStatusChange(isProductStatus(value) ? value : undefined)
 
   return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor="product-status-filter" className="text-muted-foreground">
-        Status
-      </Label>
+    <div className="grid w-full gap-1.5 sm:w-36">
+      <Label htmlFor="product-status-filter">Status</Label>
       <Select value={status ?? ALL_STATUSES_VALUE} onValueChange={handleValueChange}>
-        <SelectTrigger id="product-status-filter" className="w-36">
+        <SelectTrigger id="product-status-filter" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
