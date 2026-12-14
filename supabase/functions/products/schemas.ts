@@ -1,6 +1,13 @@
 import { z } from 'zod'
+import type { ConstraintMessages } from '../_shared/errors.ts'
 
-export const PRODUCT_STATUSES = ['draft', 'active', 'deleted'] as const
+const PRODUCT_STATUSES = ['draft', 'active', 'deleted'] as const
+
+export const PRODUCT_CONSTRAINT_MESSAGES: ConstraintMessages = {
+  products_image_path_check: 'imagePath must point to a file inside your team folder: {teamId}/{file}',
+  products_title_check: 'Title must be between 1 and 200 characters',
+  products_description_check: 'Description must be at most 5000 characters',
+}
 
 export const idSchema = z.guid('Invalid id')
 
@@ -23,13 +30,17 @@ const description = z
   .string({ error: 'description must be a string or null' })
   .trim()
   .max(5000, 'Description must be at most 5000 characters')
+  .transform((value) => value || null)
   .nullable()
+
+const IMAGE_PATH_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp)$/i
 
 const imagePath = z
   .string({ error: 'imagePath must be a string or null' })
   .trim()
-  .min(1, 'imagePath cannot be empty')
   .max(500, 'imagePath must be at most 500 characters')
+  .regex(IMAGE_PATH_PATTERN, 'imagePath must look like {teamId}/{name}.jpg, .jpeg, .png or .webp')
   .nullable()
 
 export const createProductSchema = z.strictObject({

@@ -5,7 +5,7 @@ import { ApiError, fromPostgrestError, handleError, routeNotFound } from '../_sh
 import { ok } from '../_shared/response.ts'
 import { parseJsonBody } from '../_shared/validation.ts'
 import type { Tables } from '../_shared/database.types.ts'
-import { createTeamSchema, joinTeamSchema } from './schemas.ts'
+import { createTeamSchema, joinTeamSchema, TEAM_CONSTRAINT_MESSAGES } from './schemas.ts'
 
 type TeamRow = Pick<Tables<'teams'>, 'id' | 'name' | 'invite_code' | 'created_at'>
 
@@ -19,14 +19,14 @@ const toTeamDto = (team: TeamRow) => ({
 async function createTeam(c: Context<AppEnv>) {
   const { name } = await parseJsonBody(c, createTeamSchema)
   const { data, error } = await c.get('supabase').rpc('create_team', { p_name: name })
-  if (error) throw fromPostgrestError(error, 'Team')
+  if (error) throw fromPostgrestError(error, 'Team', TEAM_CONSTRAINT_MESSAGES)
   return ok(toTeamDto(data), 201)
 }
 
 async function joinTeam(c: Context<AppEnv>) {
   const { inviteCode } = await parseJsonBody(c, joinTeamSchema)
   const { data, error } = await c.get('supabase').rpc('join_team', { p_invite_code: inviteCode })
-  if (error) throw fromPostgrestError(error, 'Team')
+  if (error) throw fromPostgrestError(error, 'Team', TEAM_CONSTRAINT_MESSAGES)
   return ok(toTeamDto(data), 201)
 }
 
@@ -37,7 +37,7 @@ async function getMyTeam(c: Context<AppEnv>) {
     .select('id, name, invite_code, created_at, members:profiles!profiles_team_id_fkey(id, full_name, avatar_url)')
     .maybeSingle()
 
-  if (error) throw fromPostgrestError(error, 'Team')
+  if (error) throw fromPostgrestError(error, 'Team', TEAM_CONSTRAINT_MESSAGES)
   if (!data) throw new ApiError(404, 'NO_TEAM', 'You are not a member of any team')
 
   const members = data.members

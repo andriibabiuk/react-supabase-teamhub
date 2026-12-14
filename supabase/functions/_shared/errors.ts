@@ -16,15 +16,13 @@ export class ApiError extends Error {
 export const notFound = (resource = 'Resource') =>
   new ApiError(404, 'NOT_FOUND', `${resource} not found`)
 
-const CHECK_CONSTRAINT_MESSAGES: Record<string, string> = {
-  products_image_path_check: 'imagePath must point to a file inside your team folder: {team_id}/{file}',
-  products_title_check: 'Title must be between 1 and 200 characters',
-  products_description_check: 'Description must be at most 5000 characters',
-  teams_name_check: 'Team name must be between 1 and 100 characters',
-  profiles_full_name_check: 'Full name must be at most 200 characters',
-}
+export type ConstraintMessages = Record<string, string>
 
-export function fromPostgrestError(error: PostgrestError, resource = 'Resource'): ApiError {
+export function fromPostgrestError(
+  error: PostgrestError,
+  resource = 'Resource',
+  constraintMessages: ConstraintMessages = {},
+): ApiError {
   switch (error.code) {
     case '42501':
       return new ApiError(403, 'FORBIDDEN', 'You do not have permission to perform this action')
@@ -33,7 +31,7 @@ export function fromPostgrestError(error: PostgrestError, resource = 'Resource')
       return new ApiError(400, 'BUSINESS_RULE_VIOLATION', error.message)
     case '23514': {
       const constraint = /constraint "([^"]+)"/.exec(error.message)?.[1]
-      const message = (constraint && CHECK_CONSTRAINT_MESSAGES[constraint]) ?? 'A value violates a data constraint'
+      const message = (constraint && constraintMessages[constraint]) ?? 'A value violates a data constraint'
       return new ApiError(400, 'VALIDATION_ERROR', message)
     }
     case '22P02':

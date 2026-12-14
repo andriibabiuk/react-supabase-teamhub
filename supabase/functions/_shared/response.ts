@@ -1,6 +1,6 @@
-export type SuccessBody<T> = { data: T }
+type SuccessBody<T> = { data: T }
 
-export type ErrorBody = {
+type ErrorBody = {
   error: {
     code: string
     message: string

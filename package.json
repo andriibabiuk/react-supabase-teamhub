@@ -1,17 +1,18 @@
 {
 	"name": "react-supabase-teamhub",
 	"version": "1.0.0",
-	"description": "",
-	"main": "index.js",
+	"private": true,
+	"description": "Team product catalog built with React, Supabase Edge Functions, Postgres RLS and Storage",
 	"scripts": {
-		"test": "echo \"Error: no test specified\" && exit 1",
+		"db:reset": "supabase db reset",
+		"db:types": "node scripts/gen-types.mjs",
+		"functions:serve": "supabase functions serve",
 		"test:api": "node supabase/tests/test_api.mjs"
 	},
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/andriibabiuk/react-supabase-teamhub.git"
 	},
-	"keywords": [],
 	"author": "",
 	"license": "ISC",
 	"type": "commonjs",

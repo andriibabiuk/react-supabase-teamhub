@@ -10,6 +10,7 @@ begin
         raise exception 'New products must be created as draft'
           using errcode = 'P0001';
       end if;
+      new.created_at := now();
       new.deleted_at := null;
     elsif new.status = 'deleted' then
       new.deleted_at := coalesce(new.deleted_at, now());

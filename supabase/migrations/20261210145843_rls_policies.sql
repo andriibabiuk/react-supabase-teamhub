@@ -25,8 +25,10 @@ revoke insert, update, delete, truncate on public.profiles from authenticated;
 grant select on public.profiles to authenticated;
 grant update (full_name, avatar_url) on public.profiles to authenticated;
 
-revoke delete, truncate on public.products from authenticated;
-grant select, insert, update on public.products to authenticated;
+revoke insert, update, delete, truncate on public.products from authenticated;
+grant select on public.products to authenticated;
+grant insert (team_id, created_by, title, description, image_path) on public.products to authenticated;
+grant update (title, description, image_path, status) on public.products to authenticated;
 
 create policy "teams_select_own"
   on public.teams for select

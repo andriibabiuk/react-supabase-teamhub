@@ -1,7 +1,7 @@
 import type { TypedSupabaseClient } from '../_shared/supabase.ts'
 
-export const PRODUCT_IMAGES_BUCKET = 'product-images'
-export const SIGNED_URL_TTL_SECONDS = 60 * 60
+const PRODUCT_IMAGES_BUCKET = 'product-images'
+const SIGNED_URL_TTL_SECONDS = 60 * 60
 
 const INTERNAL_URL = Deno.env.get('SUPABASE_URL')
 const PUBLIC_URL = Deno.env.get('PUBLIC_SUPABASE_URL')

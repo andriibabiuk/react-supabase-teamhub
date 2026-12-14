@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import type { ConstraintMessages } from '../_shared/errors.ts'
+
+export const TEAM_CONSTRAINT_MESSAGES: ConstraintMessages = {
+  teams_name_check: 'Team name must be between 1 and 100 characters',
+}
 
 export const createTeamSchema = z.strictObject({
   name: z

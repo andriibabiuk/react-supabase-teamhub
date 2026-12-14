@@ -4,7 +4,7 @@ values (
   'product-images',
   false,
   5242880,
-  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  array['image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do nothing;
 

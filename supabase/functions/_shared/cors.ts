@@ -1,7 +1,7 @@
 import { corsHeaders as sdkCorsHeaders } from '@supabase/supabase-js/cors'
 import { createMiddleware } from 'hono/factory'
 
-export const corsHeaders: Record<string, string> = {
+const corsHeaders: Record<string, string> = {
   ...sdkCorsHeaders,
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
 }

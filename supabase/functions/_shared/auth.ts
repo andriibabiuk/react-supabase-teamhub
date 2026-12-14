@@ -2,7 +2,7 @@ import { createMiddleware } from 'hono/factory'
 import { ApiError } from './errors.ts'
 import { createUserClient, type TypedSupabaseClient } from './supabase.ts'
 
-export type AuthUser = {
+type AuthUser = {
   id: string
   email: string | null
 }
@@ -16,7 +16,7 @@ export type AppEnv = {
 
 const unauthorized = (message: string) => new ApiError(401, 'UNAUTHORIZED', message)
 
-export async function getCurrentUser(
+async function getCurrentUser(
   authorization: string | undefined,
 ): Promise<{ user: AuthUser; supabase: TypedSupabaseClient }> {
   const token = /^Bearer\s+(\S+)$/i.exec(authorization ?? '')?.[1]

@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import type { PostgrestError } from '@supabase/supabase-js'
 import { cors } from '../_shared/cors.ts'
 import { requireAuth, type AppEnv } from '../_shared/auth.ts'
 import { ApiError, fromPostgrestError, handleError, notFound, routeNotFound } from '../_shared/errors.ts'
@@ -8,6 +9,7 @@ import type { TypedSupabaseClient } from '../_shared/supabase.ts'
 import type { Enums, TablesUpdate } from '../_shared/database.types.ts'
 import {
   createProductSchema,
+  PRODUCT_CONSTRAINT_MESSAGES,
   idSchema,
   isDateOnly,
   type ProductListQuery,
@@ -50,6 +52,8 @@ const toProductDto = (p: ProductRow, imageUrls: Map<string, string>) => ({
   deletedAt: p.deleted_at,
 })
 
+const productError = (error: PostgrestError) => fromPostgrestError(error, 'Product', PRODUCT_CONSTRAINT_MESSAGES)
+
 async function toProductDtos(supabase: TypedSupabaseClient, rows: ProductRow[]) {
   const imageUrls = await createSignedImageUrls(supabase, rows.map((r) => r.image_path))
   return rows.map((r) => toProductDto(r, imageUrls))
@@ -66,7 +70,19 @@ const nextDay = (date: string) => {
   return d.toISOString().slice(0, 10)
 }
 
-function buildListQuery(supabase: TypedSupabaseClient, q: ProductListQuery, head: boolean) {
+async function toPrefixSearchQuery(supabase: TypedSupabaseClient, search: string | undefined) {
+  if (!search) return undefined
+  const { data, error } = await supabase.rpc('to_prefix_tsquery', { p_search: search })
+  if (error) throw productError(error)
+  return data
+}
+
+function buildListQuery(
+  supabase: TypedSupabaseClient,
+  q: ProductListQuery,
+  searchQuery: string | undefined,
+  head: boolean,
+) {
   let query = supabase.from('products').select(PRODUCT_COLUMNS, { count: 'exact', head })
 
   query = q.status ? query.eq('status', q.status) : query.neq('status', 'deleted')
@@ -77,7 +93,7 @@ function buildListQuery(supabase: TypedSupabaseClient, q: ProductListQuery, head
       : query.lte('created_at', q.createdTo)
   }
   if (q.createdBy) query = query.eq('created_by', q.createdBy)
-  if (q.search) query = query.textSearch('search_vector', q.search, { type: 'websearch', config: 'simple' })
+  if (searchQuery !== undefined) query = query.textSearch('search_vector', searchQuery, { config: 'simple' })
 
   return query
 }
@@ -91,14 +107,14 @@ async function getCurrentTeamId(supabase: TypedSupabaseClient, userId: string): 
 
 async function getProductStatus(supabase: TypedSupabaseClient, id: string): Promise<ProductStatus> {
   const { data, error } = await supabase.from('products').select('status').eq('id', id).maybeSingle()
-  if (error) throw fromPostgrestError(error, 'Product')
+  if (error) throw productError(error)
   if (!data) throw notFound('Product')
   return data.status
 }
 
 async function saveProduct(supabase: TypedSupabaseClient, id: string, patch: TablesUpdate<'products'>) {
   const { data, error } = await supabase.from('products').update(patch).eq('id', id).select(PRODUCT_COLUMNS).single()
-  if (error) throw fromPostgrestError(error, 'Product')
+  if (error) throw productError(error)
   return toProductResponse(supabase, data)
 }
 
@@ -106,20 +122,20 @@ async function listProducts(c: Context<AppEnv>) {
   const q = parse(productListQuerySchema, c.req.query())
   const supabase = c.get('supabase')
   const offset = (q.page - 1) * q.pageSize
+  const searchQuery = await toPrefixSearchQuery(supabase, q.search)
 
-  const { data, count, error } = await buildListQuery(supabase, q, false)
+  const { data, count, error } = await buildListQuery(supabase, q, searchQuery, false)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + q.pageSize - 1)
 
   if (error) {
-    // PGRST103: requested range is past the last row; still report the real total.
     if (error.code === 'PGRST103') {
-      const { count: total, error: countError } = await buildListQuery(supabase, q, true)
-      if (countError) throw fromPostgrestError(countError, 'Product')
+      const { count: total, error: countError } = await buildListQuery(supabase, q, searchQuery, true)
+      if (countError) throw productError(countError)
       return ok({ items: [], page: q.page, pageSize: q.pageSize, total: total ?? 0 })
     }
-    throw fromPostgrestError(error, 'Product')
+    throw productError(error)
   }
 
   return ok({
@@ -134,7 +150,7 @@ async function getProduct(c: Context<AppEnv>) {
   const id = parse(idSchema, c.req.param('id'))
   const supabase = c.get('supabase')
   const { data, error } = await supabase.from('products').select(PRODUCT_COLUMNS).eq('id', id).maybeSingle()
-  if (error) throw fromPostgrestError(error, 'Product')
+  if (error) throw productError(error)
   if (!data) throw notFound('Product')
   return ok(await toProductResponse(supabase, data))
 }
@@ -153,12 +169,11 @@ async function createProduct(c: Context<AppEnv>) {
       title: body.title,
       description: body.description ?? null,
       image_path: body.imagePath ?? null,
-      status: 'draft',
     })
     .select(PRODUCT_COLUMNS)
     .single()
 
-  if (error) throw fromPostgrestError(error, 'Product')
+  if (error) throw productError(error)
   return ok(await toProductResponse(supabase, data), 201)
 }
 
