@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { PRODUCT_IMAGE_ACCEPT } from '@/features/products/product-schemas'
+import { MAX_IMAGE_SIZE_MEGABYTES, PRODUCT_IMAGE_ACCEPT } from '@/features/products/product-schemas'
 
 const INPUT_ID = 'product-image'
 const HINT_ID = `${INPUT_ID}-hint`
@@ -119,7 +119,7 @@ export function ProductImageField({
         }}
       />
       <p id={HINT_ID} className="text-xs text-muted-foreground">
-        JPG, PNG or WebP, up to 5 MB.
+        JPG, PNG or WebP, up to {MAX_IMAGE_SIZE_MEGABYTES} MB.
       </p>
       {error && (
         <p id={ERROR_ID} className="text-sm text-destructive">

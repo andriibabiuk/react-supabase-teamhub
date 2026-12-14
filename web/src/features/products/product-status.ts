@@ -1,6 +1,8 @@
 import { Constants } from '@/types/database.types'
 import type { ProductStatus } from '@/types/api'
 
+export type ProductAction = 'publish' | 'delete'
+
 export const PRODUCT_STATUSES = Constants.public.Enums.product_status
 
 export const PRODUCT_STATUS_LABELS: Record<ProductStatus, string> = {

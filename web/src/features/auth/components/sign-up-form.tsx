@@ -126,7 +126,7 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
               />
               <FormField
                 id="repeat-password"
-                label="Repeat Password"
+                label="Repeat password"
                 type="password"
                 autoComplete="new-password"
                 required

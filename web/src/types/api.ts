@@ -19,7 +19,7 @@ export type TeamWithMembers = Team & {
   members: TeamMember[]
 }
 
-export type ProductAuthor = {
+type ProductAuthor = {
   id: string
   fullName: string | null
   avatarUrl: string | null

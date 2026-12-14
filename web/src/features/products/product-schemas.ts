@@ -3,9 +3,9 @@ import { z } from 'zod'
 const MAX_TITLE_LENGTH = 200
 const MAX_DESCRIPTION_LENGTH = 5000
 const BYTES_PER_MEGABYTE = 1024 * 1024
-const MAX_IMAGE_SIZE_MEGABYTES = 5
+export const MAX_IMAGE_SIZE_MEGABYTES = 5
 
-export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MEGABYTES * BYTES_PER_MEGABYTE
+const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MEGABYTES * BYTES_PER_MEGABYTE
 
 export const PRODUCT_IMAGE_EXTENSIONS = {
   'image/jpeg': 'jpg',
@@ -13,7 +13,7 @@ export const PRODUCT_IMAGE_EXTENSIONS = {
   'image/webp': 'webp',
 } as const
 
-export type ProductImageType = keyof typeof PRODUCT_IMAGE_EXTENSIONS
+type ProductImageType = keyof typeof PRODUCT_IMAGE_EXTENSIONS
 
 export const PRODUCT_IMAGE_ACCEPT = Object.keys(PRODUCT_IMAGE_EXTENSIONS).join(',')
 

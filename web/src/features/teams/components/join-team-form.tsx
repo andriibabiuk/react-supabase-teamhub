@@ -5,7 +5,7 @@ import { FormError } from '@/components/form/form-error'
 import { FormField } from '@/components/form/form-field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { joinTeamSchema, type JoinTeamValues } from '@/features/teams/team-schemas'
+import { joinTeamSchema, MAX_INVITE_CODE_LENGTH, type JoinTeamValues } from '@/features/teams/team-schemas'
 import { useJoinTeam } from '@/features/teams/use-team-membership-mutations'
 
 export function JoinTeamForm() {
@@ -37,6 +37,7 @@ export function JoinTeamForm() {
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
+              maxLength={MAX_INVITE_CODE_LENGTH}
               required
               error={errors.inviteCode?.message}
               {...register('inviteCode')}

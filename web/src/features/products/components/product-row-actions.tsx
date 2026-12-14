@@ -8,8 +8,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { canDeleteProduct, canEditProduct, canPublishProduct } from '@/features/products/product-status'
-import type { ProductAction } from '@/features/products/components/product-action-dialog'
+import {
+  canDeleteProduct,
+  canEditProduct,
+  canPublishProduct,
+  type ProductAction,
+} from '@/features/products/product-status'
 
 type ProductRowActionsProps = {
   product: Product

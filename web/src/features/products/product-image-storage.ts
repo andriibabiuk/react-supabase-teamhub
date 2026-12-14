@@ -3,7 +3,7 @@ import { isProductImageType, PRODUCT_IMAGE_EXTENSIONS } from '@/features/product
 
 const PRODUCT_IMAGES_BUCKET = 'product-images'
 
-export class ProductImageUploadError extends Error {
+class ProductImageUploadError extends Error {
   constructor(message: string) {
     super(`Could not upload the image: ${message}`)
     this.name = 'ProductImageUploadError'

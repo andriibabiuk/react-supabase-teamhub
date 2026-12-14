@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const FEEDBACK_DURATION_MS = 2000
 
-export type CopyStatus = 'idle' | 'copied' | 'failed'
+type CopyStatus = 'idle' | 'copied' | 'failed'
 
 async function writeToClipboard(text: string) {
   if (!navigator.clipboard?.writeText) throw new Error('Clipboard is not available')

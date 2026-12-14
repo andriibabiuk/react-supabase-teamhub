@@ -12,12 +12,11 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import type { ProductAction } from '@/features/products/product-status';
 import {
 	useDeleteProduct,
 	usePublishProduct,
 } from '@/features/products/use-product-mutations';
-
-export type ProductAction = 'publish' | 'delete';
 
 const ACTION_COPY: Record<
 	ProductAction,

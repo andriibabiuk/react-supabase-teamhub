@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { productsApi } from '@/lib/api'
+import { isApiError, productsApi } from '@/lib/api'
 import type { Product, UpdateProductInput } from '@/types/api'
 import { productQueryKeys } from '@/features/products/product-query-keys'
 import { removeProductImage, uploadProductImage } from '@/features/products/product-image-storage'
@@ -7,8 +7,9 @@ import type { ProductFormValues } from '@/features/products/product-schemas'
 import { useMyTeam } from '@/features/teams/use-my-team'
 
 const TEAM_NOT_LOADED_MESSAGE = 'Your team is still loading. Try again in a moment.'
+const STALE_PRODUCT_ERROR_CODES = new Set(['PRODUCT_NOT_EDITABLE', 'INVALID_STATUS_TRANSITION', 'NOT_FOUND'])
 
-export type UpdateProductVariables = {
+type UpdateProductVariables = {
   product: Product
   values: ProductFormValues
 }
@@ -16,6 +17,13 @@ export type UpdateProductVariables = {
 function useInvalidateProductLists() {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: productQueryKeys.lists() })
+}
+
+function useRefreshProductListsOnStaleError() {
+  const invalidateProductLists = useInvalidateProductLists()
+  return (error: Error) => {
+    if (isApiError(error) && STALE_PRODUCT_ERROR_CODES.has(error.code)) void invalidateProductLists()
+  }
 }
 
 function useTeamId() {
@@ -69,6 +77,7 @@ export function useCreateProduct() {
 export function useUpdateProduct() {
   const teamId = useTeamId()
   const invalidateProductLists = useInvalidateProductLists()
+  const refreshOnStaleError = useRefreshProductListsOnStaleError()
 
   return useMutation({
     mutationFn: ({ product, values }: UpdateProductVariables) =>
@@ -86,15 +95,26 @@ export function useUpdateProduct() {
       }
       return invalidateProductLists()
     },
+    onError: refreshOnStaleError,
   })
 }
 
 export function usePublishProduct() {
   const invalidateProductLists = useInvalidateProductLists()
-  return useMutation({ mutationFn: productsApi.publish, onSuccess: invalidateProductLists })
+  const refreshOnStaleError = useRefreshProductListsOnStaleError()
+  return useMutation({
+    mutationFn: productsApi.publish,
+    onSuccess: invalidateProductLists,
+    onError: refreshOnStaleError,
+  })
 }
 
 export function useDeleteProduct() {
   const invalidateProductLists = useInvalidateProductLists()
-  return useMutation({ mutationFn: productsApi.remove, onSuccess: invalidateProductLists })
+  const refreshOnStaleError = useRefreshProductListsOnStaleError()
+  return useMutation({
+    mutationFn: productsApi.remove,
+    onSuccess: invalidateProductLists,
+    onError: refreshOnStaleError,
+  })
 }

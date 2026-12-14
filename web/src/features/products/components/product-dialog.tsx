@@ -15,16 +15,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog';
+import { ProductDetailsContent } from '@/features/products/components/product-details-content';
 import { ProductImageField } from '@/features/products/components/product-image-field';
-import { ProductStatusBadge } from '@/features/products/components/product-status-badge';
 import {
 	productFormSchema,
 	type ProductFormValues,
 } from '@/features/products/product-schemas';
-import {
-	canEditProduct,
-	PRODUCT_READ_ONLY_REASONS,
-} from '@/features/products/product-status';
+import { canEditProduct } from '@/features/products/product-status';
 import {
 	useCreateProduct,
 	useUpdateProduct,
@@ -48,7 +45,10 @@ export function ProductDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			{product && !canEditProduct(product.status) ? (
-				<ProductDetailsContent product={product} />
+				<ProductDetailsContent
+					product={product}
+					className={DIALOG_CONTENT_CLASS}
+				/>
 			) : (
 				<ProductFormContent
 					product={product}
@@ -56,41 +56,6 @@ export function ProductDialog({
 				/>
 			)}
 		</Dialog>
-	);
-}
-
-function ProductDetailsContent({ product }: { product: Product }) {
-	return (
-		<DialogContent className={DIALOG_CONTENT_CLASS}>
-			<DialogHeader className='pr-8'>
-				<DialogTitle className='leading-snug wrap-break-word'>
-					{product.title}
-				</DialogTitle>
-				<DialogDescription>
-					{PRODUCT_READ_ONLY_REASONS[product.status]}
-				</DialogDescription>
-			</DialogHeader>
-			<div className='grid gap-4'>
-				<div>
-					<ProductStatusBadge status={product.status} />
-				</div>
-				{product.imageUrl && (
-					<img
-						src={product.imageUrl}
-						alt='Product image'
-						className='h-40 w-full rounded-lg border bg-muted object-contain'
-					/>
-				)}
-				{product.description ? (
-					<p className='text-sm whitespace-pre-wrap wrap-break-word'>
-						{product.description}
-					</p>
-				) : (
-					<p className='text-sm text-muted-foreground italic'>No description</p>
-				)}
-			</div>
-			<DialogFooter showCloseButton />
-		</DialogContent>
 	);
 }
 

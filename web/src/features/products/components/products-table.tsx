@@ -11,10 +11,10 @@ import {
 	TableHeader,
 	TableRow,
 } from '@/components/ui/table';
-import type { ProductAction } from '@/features/products/components/product-action-dialog';
 import { ProductRowActions } from '@/features/products/components/product-row-actions';
 import { ProductStatusBadge } from '@/features/products/components/product-status-badge';
 import { ProductThumbnail } from '@/features/products/components/product-thumbnail';
+import type { ProductAction } from '@/features/products/product-status';
 
 const DELETED_AUTHOR_LABEL = 'Deleted user';
 const UNNAMED_AUTHOR_LABEL = 'Unnamed user';

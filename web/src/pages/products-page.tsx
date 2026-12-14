@@ -3,7 +3,7 @@ import { CalendarX2, Plus } from 'lucide-react'
 import type { Product } from '@/types/api'
 import { QueryErrorState } from '@/components/feedback/query-error-state'
 import { Button } from '@/components/ui/button'
-import { ProductActionDialog, type ProductAction } from '@/features/products/components/product-action-dialog'
+import { ProductActionDialog } from '@/features/products/components/product-action-dialog'
 import { ProductDialog } from '@/features/products/components/product-dialog'
 import { ProductFiltersToolbar } from '@/features/products/components/product-filters-toolbar'
 import { ProductsEmptyState } from '@/features/products/components/products-empty-state'
@@ -14,6 +14,7 @@ import {
   isDateRangeInvalid,
   useProductListSearchParams,
 } from '@/features/products/use-product-list-search-params'
+import type { ProductAction } from '@/features/products/product-status'
 import { countPages, PRODUCTS_PAGE_SIZE, useProducts } from '@/features/products/use-products'
 import { useMyTeam } from '@/features/teams/use-my-team'
 

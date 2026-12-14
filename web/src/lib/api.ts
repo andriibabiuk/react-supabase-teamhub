@@ -15,7 +15,7 @@ import type {
   UpdateProductInput,
 } from '@/types/api'
 
-export class ApiError extends Error {
+class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly details?: unknown
