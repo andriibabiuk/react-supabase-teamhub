@@ -1,6 +1,6 @@
 # TeamHub web
 
-React + Vite + TypeScript single-page app for TeamHub. It uses Tailwind CSS, shadcn/ui and the Supabase UI password-based auth block, and talks to the backend only through Supabase Auth and the `teams` / `products` Edge Functions.
+React + Vite + TypeScript single-page app for TeamHub. It uses Tailwind CSS, shadcn/ui and the Supabase UI password-based auth block. It reads and writes data through the `teams` / `products` Edge Functions, and uses Supabase directly only for Auth, Storage (product image uploads) and Realtime (team presence).
 
 ## Setup
 
@@ -29,17 +29,16 @@ The app runs on http://localhost:5173. Emails sent locally (sign-up confirmation
 
 ## Scripts
 
-| Script              | Description                                                       |
-| ------------------- | ----------------------------------------------------------------- |
-| `npm run dev`       | Start the Vite dev server.                                        |
-| `npm run build`     | Type-check and build to `dist/`.                                  |
-| `npm run preview`   | Serve the production build.                                       |
-| `npm run lint`      | Run ESLint.                                                       |
-| `npm run gen:types` | Regenerate `src/types/database.types.ts` from the local database. |
+| Script            | Description                      |
+| ----------------- | -------------------------------- |
+| `npm run dev`     | Start the Vite dev server.       |
+| `npm run build`   | Type-check and build to `dist/`. |
+| `npm run preview` | Serve the production build.      |
+| `npm run lint`    | Run ESLint.                      |
 
 ## Database types
 
-`src/types/database.types.ts` is generated from the `public` schema of the local database. Run `npm run gen:types` after every migration, with the local stack running.
+`src/types/database.types.ts` is generated from the `public` schema of the local database. Run `npm run db:types` from the repository root after every migration, with the local stack running. It regenerates this file and `supabase/functions/_shared/database.types.ts`.
 
 ## Structure
 

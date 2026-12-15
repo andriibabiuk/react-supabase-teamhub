@@ -56,12 +56,7 @@ export function ProductsTable({ products, isUpdating, onOpenProduct, onProductAc
   return (
     <ProductsTableFrame isUpdating={isUpdating}>
       {products.map((product) => (
-        <TableRow
-          key={product.id}
-          data-product-id={product.id}
-          className="cursor-pointer"
-          onClick={() => onOpenProduct(product)}
-        >
+        <TableRow key={product.id} className="cursor-pointer" onClick={() => onOpenProduct(product)}>
           <TableCell>
             <ProductThumbnail imageUrl={product.imageUrl} />
           </TableCell>

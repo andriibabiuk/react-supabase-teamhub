@@ -87,7 +87,6 @@ export function ProductImageField({
         <img
           src={previewUrl}
           alt={imageFile ? 'Preview of the selected image' : 'Current product image'}
-          data-image-preview={imageFile ? 'selected' : 'current'}
           className="h-40 w-full rounded-lg border bg-muted object-contain"
         />
       )}

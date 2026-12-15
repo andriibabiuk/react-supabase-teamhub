@@ -11,7 +11,7 @@ const STATUS_STYLES: Record<ProductStatus, string> = {
 
 export function ProductStatusBadge({ status }: { status: ProductStatus }) {
   return (
-    <Badge variant="outline" data-status={status} className={cn('border-transparent', STATUS_STYLES[status])}>
+    <Badge variant="outline" className={cn('border-transparent', STATUS_STYLES[status])}>
       {PRODUCT_STATUS_LABELS[status]}
     </Badge>
   )

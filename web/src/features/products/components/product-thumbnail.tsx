@@ -6,10 +6,7 @@ export function ProductThumbnail({ imageUrl }: { imageUrl: string | null }) {
 
   if (!imageUrl || hasFailed) {
     return (
-      <div
-        className="flex size-10 items-center justify-center rounded-md bg-muted text-muted-foreground"
-        data-thumbnail="placeholder"
-      >
+      <div className="flex size-10 items-center justify-center rounded-md bg-muted text-muted-foreground">
         <ImageIcon className="size-4" aria-hidden="true" />
       </div>
     )
