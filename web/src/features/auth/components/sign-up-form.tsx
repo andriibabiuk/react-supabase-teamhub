@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
 import { toAbsoluteAppUrl, useNextPath, withNextPath } from '@/features/auth/auth-paths'
 import { signUpSchema, type SignUpValues } from '@/features/auth/auth-schemas'
+import { GoogleSignIn } from '@/features/auth/components/google-sign-in'
 import { FormField } from '@/components/form/form-field'
 import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
@@ -131,6 +132,7 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? 'Creating an account...' : 'Sign up'}
               </Button>
+              <GoogleSignIn nextPath={nextPath} onError={(message) => setError('root.server', { message })} />
             </div>
             <div className="mt-4 text-center text-sm">
               Already have an account?{' '}

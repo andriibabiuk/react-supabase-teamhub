@@ -1,6 +1,6 @@
 import type { TeamMember } from '@/types/api'
 import { cn } from '@/lib/utils'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { getMemberDisplayName, getMemberInitials } from '@/features/teams/member-display'
 
 type TeamMemberRowProps = {
@@ -13,6 +13,7 @@ export function TeamMemberRow({ member, isCurrentUser, isOnline }: TeamMemberRow
   return (
     <li className="flex min-w-0 items-center gap-2 py-1">
       <Avatar size="sm" aria-hidden="true">
+        {member.avatarUrl && <AvatarImage src={member.avatarUrl} alt="" referrerPolicy="no-referrer" />}
         <AvatarFallback>{getMemberInitials(member.fullName)}</AvatarFallback>
       </Avatar>
       <span className="min-w-0 truncate">{getMemberDisplayName(member.fullName)}</span>

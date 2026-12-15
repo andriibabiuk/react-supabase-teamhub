@@ -1,13 +1,16 @@
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 
 import { cn } from '@/lib/utils'
 import { paths } from '@/lib/paths'
 import { supabase } from '@/lib/supabase'
 import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
 import { useNextPath, withNextPath } from '@/features/auth/auth-paths'
+import { getAuthRedirectError } from '@/features/auth/auth-redirect-error'
 import { loginSchema, type LoginValues } from '@/features/auth/auth-schemas'
+import { GoogleSignIn } from '@/features/auth/components/google-sign-in'
 import { FormField } from '@/components/form/form-field'
 import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
@@ -15,6 +18,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
   const nextPath = useNextPath()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [redirectError] = useState(() => getAuthRedirectError(location))
   const {
     register,
     handleSubmit,
@@ -24,6 +30,10 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   })
+
+  useEffect(() => {
+    if (redirectError) navigate(withNextPath(paths.login, nextPath), { replace: true })
+  }, [redirectError, navigate, nextPath])
 
   const handleLogin = async (values: LoginValues) => {
     const { error } = await supabase.auth.signInWithPassword(values)
@@ -67,10 +77,11 @@ export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRe
                 }
                 {...register('password')}
               />
-              <FormError message={errors.root?.server?.message} />
+              <FormError message={errors.root?.server?.message ?? redirectError} />
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? 'Signing in...' : 'Sign in'}
               </Button>
+              <GoogleSignIn nextPath={nextPath} onError={(message) => setError('root.server', { message })} />
             </div>
             <div className="mt-4 text-center text-sm">
               Don&apos;t have an account?{' '}
