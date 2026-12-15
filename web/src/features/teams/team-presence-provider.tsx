@@ -9,8 +9,6 @@ import { useMyTeam } from '@/features/teams/use-my-team'
 
 type MemberPresence = {
   userId: string
-  fullName: string | null
-  onlineAt: string
 }
 
 type OnlineState = {
@@ -31,13 +29,7 @@ export function TeamPresenceProvider({ children }: { children: ReactNode }) {
 
   const userId = user?.id
   const teamId = team?.id
-  const fullName = team?.members.find((member) => member.id === userId)?.fullName ?? null
-  const fullNameRef = useRef(fullName)
   const onlineUserIds = onlineState && onlineState.teamId === teamId ? onlineState.userIds : NO_ONLINE_USERS
-
-  useEffect(() => {
-    fullNameRef.current = fullName
-  }, [fullName])
 
   useEffect(() => {
     if (!teamId || !userId) return
@@ -47,8 +39,7 @@ export function TeamPresenceProvider({ children }: { children: ReactNode }) {
       config: { private: true, presence: { key: userId } },
     })
     const showEveryoneOffline = () => setOnlineState({ teamId, userIds: NO_ONLINE_USERS })
-    const trackSelf = () =>
-      channel.track({ userId, fullName: fullNameRef.current, onlineAt: new Date().toISOString() } satisfies MemberPresence)
+    const trackSelf = () => channel.track({ userId } satisfies MemberPresence)
 
     channel.on('presence', { event: 'sync' }, () => {
       const presences = Object.values(channel.presenceState<MemberPresence>()).flat()

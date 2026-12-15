@@ -29,6 +29,21 @@ const PASSWORD = 'password123'
 const stamp = Date.now()
 const MISSING_ID = '00000000-0000-0000-0000-000000000000'
 
+async function assertFunctionsRunning() {
+  for (const name of ['teams', 'products']) {
+    const status = await fetch(`${FN}/${name}`, { headers: { apikey: KEY } }).then(
+      (res) => res.status,
+      () => null,
+    )
+    if (status === null || status === 503) {
+      console.error('Edge functions are not running: run `npm run functions:serve` in another terminal')
+      process.exit(1)
+    }
+  }
+}
+
+await assertFunctionsRunning()
+
 async function login(email) {
   const r = await fetch(`${API}/auth/v1/token?grant_type=password`, {
     method: 'POST',

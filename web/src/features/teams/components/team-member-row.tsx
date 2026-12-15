@@ -11,7 +11,7 @@ type TeamMemberRowProps = {
 
 export function TeamMemberRow({ member, isCurrentUser, isOnline }: TeamMemberRowProps) {
   return (
-    <li className="flex min-w-0 items-center gap-2 py-1" data-presence={isOnline ? 'online' : 'offline'}>
+    <li className="flex min-w-0 items-center gap-2 py-1">
       <Avatar size="sm" aria-hidden="true">
         <AvatarFallback>{getMemberInitials(member.fullName)}</AvatarFallback>
       </Avatar>

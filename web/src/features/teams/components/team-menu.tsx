@@ -32,7 +32,7 @@ export function TeamMenu() {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="min-w-0" aria-label={`Team ${team.name}, ${onlineCount} online`}>
           <span className="truncate">{team.name}</span>
-          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground" data-online-count={onlineCount}>
+          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
             <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" />
             {onlineCount}
             <span className="hidden sm:inline">online</span>
