@@ -111,6 +111,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"my_team_presence_topic":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "purge_deleted_products":
 { Args: Record<PropertyKey, never>; Returns: number
                            },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/use-auth'
 import { TeamPresenceContext } from '@/features/teams/team-presence-context'
@@ -41,32 +42,42 @@ export function TeamPresenceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!teamId || !userId) return
 
+    let isActive = true
     const channel = supabase.channel(getPresenceChannelName(teamId), {
-      config: { presence: { key: userId } },
+      config: { private: true, presence: { key: userId } },
     })
+    const showEveryoneOffline = () => setOnlineState({ teamId, userIds: NO_ONLINE_USERS })
     const trackSelf = () =>
       channel.track({ userId, fullName: fullNameRef.current, onlineAt: new Date().toISOString() } satisfies MemberPresence)
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const presences = Object.values(channel.presenceState<MemberPresence>()).flat()
-        setOnlineState({ teamId, userIds: new Set(presences.map((presence) => presence.userId)) })
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') void trackSelf()
-      })
+    channel.on('presence', { event: 'sync' }, () => {
+      const presences = Object.values(channel.presenceState<MemberPresence>()).flat()
+      setOnlineState({ teamId, userIds: new Set(presences.map((presence) => presence.userId)) })
+    })
 
-    const handlePageHide = () => void channel.untrack()
+    const subscribe = async () => {
+      await supabase.realtime.setAuth().catch(() => undefined)
+      if (!isActive) return
+      channel.subscribe((status) => {
+        if (!isActive) return
+        if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) void trackSelf().catch(() => undefined)
+        else showEveryoneOffline()
+      })
+    }
+    void subscribe()
+
+    const handlePageHide = () => void channel.untrack().catch(() => undefined)
     const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void trackSelf()
+      if (event.persisted) void trackSelf().catch(() => undefined)
     }
     window.addEventListener('pagehide', handlePageHide)
     window.addEventListener('pageshow', handlePageShow)
 
     return () => {
+      isActive = false
       window.removeEventListener('pagehide', handlePageHide)
       window.removeEventListener('pageshow', handlePageShow)
-      void channel.untrack()
+      void channel.untrack().catch(() => undefined)
       void supabase.removeChannel(channel)
     }
   }, [teamId, userId])
