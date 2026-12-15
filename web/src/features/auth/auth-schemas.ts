@@ -4,11 +4,7 @@ const MIN_PASSWORD_LENGTH = 8
 const MAX_PASSWORD_LENGTH = 72
 const MAX_FULL_NAME_LENGTH = 200
 
-const email = z
-  .string()
-  .trim()
-  .min(1, 'Email is required')
-  .pipe(z.email('Enter a valid email address'))
+const email = z.string().trim().min(1, 'Email is required').pipe(z.email('Enter a valid email address'))
 
 const fullName = z
   .string()

@@ -11,13 +11,7 @@ import { loginSchema, type LoginValues } from '@/features/auth/auth-schemas'
 import { FormField } from '@/components/form/form-field'
 import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export function LoginForm({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
   const nextPath = useNextPath()

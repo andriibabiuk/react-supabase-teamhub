@@ -1,0 +1,4 @@
+dist
+node_modules
+src/types/database.types.ts
+src/components/ui

@@ -45,7 +45,10 @@ export function ProductSearchInput({ search, onSearchChange }: ProductSearchInpu
     <div className="grid w-full gap-1.5 sm:w-64">
       <Label htmlFor="product-search">Search</Label>
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Search
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
         <Input
           id="product-search"
           type="search"

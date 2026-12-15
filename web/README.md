@@ -20,21 +20,21 @@ The app runs on http://localhost:5173. Emails sent locally (sign-up confirmation
 
 ## Environment
 
-| Variable | Description |
-|---|---|
-| `VITE_SUPABASE_URL` | Supabase API URL. Locally `http://127.0.0.1:54321`. |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key from `npx supabase status`. |
+| Variable                        | Description                                         |
+| ------------------------------- | --------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | Supabase API URL. Locally `http://127.0.0.1:54321`. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key from `npx supabase status`.         |
 
 `.env.local` is git-ignored. Never put a secret or `service_role` key in the frontend.
 
 ## Scripts
 
-| Script | Description |
-|---|---|
-| `npm run dev` | Start the Vite dev server. |
-| `npm run build` | Type-check and build to `dist/`. |
-| `npm run preview` | Serve the production build. |
-| `npm run lint` | Run ESLint. |
+| Script              | Description                                                       |
+| ------------------- | ----------------------------------------------------------------- |
+| `npm run dev`       | Start the Vite dev server.                                        |
+| `npm run build`     | Type-check and build to `dist/`.                                  |
+| `npm run preview`   | Serve the production build.                                       |
+| `npm run lint`      | Run ESLint.                                                       |
 | `npm run gen:types` | Regenerate `src/types/database.types.ts` from the local database. |
 
 ## Database types

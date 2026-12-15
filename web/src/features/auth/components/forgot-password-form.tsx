@@ -12,13 +12,7 @@ import { forgotPasswordSchema, type ForgotPasswordValues } from '@/features/auth
 import { FormField } from '@/components/form/form-field'
 import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export function ForgotPasswordForm({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
   const [isEmailSent, setIsEmailSent] = useState(false)
@@ -53,8 +47,7 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              If you registered using your email and password, you will receive a password reset
-              email.
+              If you registered using your email and password, you will receive a password reset email.
             </p>
           </CardContent>
         </Card>
@@ -62,9 +55,7 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
         <Card>
           <CardHeader>
             <CardTitle className="font-medium text-lg tracking-normal">Reset your password</CardTitle>
-            <CardDescription>
-              Type in your email and we&apos;ll send you a link to reset your password
-            </CardDescription>
+            <CardDescription>Type in your email and we&apos;ll send you a link to reset your password</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit(handleForgotPassword)} noValidate>
