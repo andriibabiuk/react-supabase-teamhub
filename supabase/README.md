@@ -49,6 +49,8 @@ Locally, `seed.sql` creates both Vault secrets with local-only values, and the f
 cp supabase/functions/.env.example supabase/functions/.env
 ```
 
+Tables and functions in `public` get no automatic grants for the Data API roles (`auto_expose_new_tables` is `false` locally, matching the hosted project), so every grant is explicit in the migrations. `service_role` has only `select` and `delete` on `products`, which the purge needs. `seed.sql` also grants it `insert` on `products` locally, for the API test fixtures.
+
 Do not put `CRON_SECRET` or the Vault secrets in `config.jsonc`: `supabase secrets set` and `supabase db push` upload those sections to the hosted project.
 
 On a hosted project, set `CRON_SECRET` for Edge Functions and create both Vault secrets in the SQL editor:

@@ -79,3 +79,5 @@ insert into public.products (id, team_id, created_by, title, description, status
 
 select vault.create_secret('http://host.docker.internal:54321', 'project_url');
 select vault.create_secret('local-dev-cron-secret', 'purge_cron_secret');
+
+grant insert on public.products to service_role;
