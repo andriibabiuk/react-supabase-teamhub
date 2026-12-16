@@ -13,6 +13,22 @@ function toPublicUrl(url: string): string {
   return url
 }
 
+export async function removeImageIfUnreferenced(supabase: TypedSupabaseClient, path: string): Promise<void> {
+  try {
+    const { count, error } = await supabase
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .eq('image_path', path)
+    if (error) throw error
+    if (count !== 0) return
+
+    const { error: removeError } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path])
+    if (removeError) throw removeError
+  } catch (err) {
+    console.error('Failed to remove replaced product image', path, err)
+  }
+}
+
 export async function createSignedImageUrls(
   supabase: TypedSupabaseClient,
   paths: Array<string | null | undefined>,

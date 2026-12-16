@@ -89,12 +89,7 @@ export function useUpdateProduct() {
         }
         return productsApi.update(product.id, input)
       }),
-    onSuccess: (updatedProduct, { product }) => {
-      if (product.imagePath && updatedProduct.imagePath !== product.imagePath) {
-        void removeProductImage(product.imagePath)
-      }
-      return invalidateProductLists()
-    },
+    onSuccess: invalidateProductLists,
     onError: refreshOnStaleError,
   })
 }

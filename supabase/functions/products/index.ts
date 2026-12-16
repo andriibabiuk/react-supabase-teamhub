@@ -16,7 +16,7 @@ import {
   productListQuerySchema,
   updateProductSchema,
 } from './schemas.ts'
-import { createSignedImageUrls } from './storage.ts'
+import { createSignedImageUrls, removeImageIfUnreferenced } from './storage.ts'
 
 const PRODUCT_COLUMNS =
   'id, team_id, title, description, image_path, status, created_by, created_at, updated_at, deleted_at, author:profiles(id, full_name, avatar_url)'
@@ -105,11 +105,14 @@ async function getCurrentTeamId(supabase: TypedSupabaseClient, userId: string): 
   return data.team_id
 }
 
-async function getProductStatus(supabase: TypedSupabaseClient, id: string): Promise<ProductStatus> {
-  const { data, error } = await supabase.from('products').select('status').eq('id', id).maybeSingle()
+async function getProductState(
+  supabase: TypedSupabaseClient,
+  id: string,
+): Promise<{ status: ProductStatus; image_path: string | null }> {
+  const { data, error } = await supabase.from('products').select('status, image_path').eq('id', id).maybeSingle()
   if (error) throw productError(error)
   if (!data) throw notFound('Product')
-  return data.status
+  return data
 }
 
 async function saveProduct(supabase: TypedSupabaseClient, id: string, patch: TablesUpdate<'products'>) {
@@ -182,8 +185,8 @@ async function updateProduct(c: Context<AppEnv>) {
   const body = await parseJsonBody(c, updateProductSchema)
   const supabase = c.get('supabase')
 
-  const status = await getProductStatus(supabase, id)
-  if (status !== 'draft') {
+  const current = await getProductState(supabase, id)
+  if (current.status !== 'draft') {
     throw new ApiError(400, 'PRODUCT_NOT_EDITABLE', 'Only draft products can be edited')
   }
 
@@ -192,14 +195,18 @@ async function updateProduct(c: Context<AppEnv>) {
   if (body.description !== undefined) patch.description = body.description
   if (body.imagePath !== undefined) patch.image_path = body.imagePath
 
-  return ok(await saveProduct(supabase, id, patch))
+  const product = await saveProduct(supabase, id, patch)
+  if (current.image_path && current.image_path !== product.imagePath) {
+    await removeImageIfUnreferenced(supabase, current.image_path)
+  }
+  return ok(product)
 }
 
 async function publishProduct(c: Context<AppEnv>) {
   const id = parse(idSchema, c.req.param('id'))
   const supabase = c.get('supabase')
 
-  const status = await getProductStatus(supabase, id)
+  const { status } = await getProductState(supabase, id)
   if (status !== 'draft') {
     throw new ApiError(400, 'INVALID_STATUS_TRANSITION', `Cannot publish a product with status "${status}"`)
   }
@@ -211,7 +218,7 @@ async function deleteProduct(c: Context<AppEnv>) {
   const id = parse(idSchema, c.req.param('id'))
   const supabase = c.get('supabase')
 
-  const status = await getProductStatus(supabase, id)
+  const { status } = await getProductState(supabase, id)
   if (status === 'deleted') {
     throw new ApiError(400, 'INVALID_STATUS_TRANSITION', 'Product is already deleted')
   }

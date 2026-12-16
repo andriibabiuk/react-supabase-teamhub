@@ -340,6 +340,42 @@ await t('PATCH /products/:id', 'teammate edits draft', '200', 'PATCH', `/product
 await t('PATCH /products/:id', 'empty body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: {} })
 await t('PATCH /products/:id', 'status in body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { status: 'active' } })
 await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${BETA}/x.png` } })
+{
+  const img = (name) => `${ALPHA}/patch-${stamp}-${name}.png`
+  for (const name of ['first', 'second', 'shared', 'shared-deleted']) {
+    const up = await upload(img(name), 'image/png')
+    if (!up.ok) throw new Error(`upload failed: ${up.status} ${await up.text()}`)
+  }
+  const createWithImage = async (title, name) => (await call('POST', '/products', { token: alice.token, body: { title, imagePath: name ? img(name) : null } })).json.data.id
+  const imageState = async (names) => JSON.stringify(Object.fromEntries(await Promise.all(names.map(async (name) => [name, await imageExists(img(name))]))))
+  const recordImages = async (kase, expected) => {
+    const actual = await imageState(Object.keys(expected))
+    record('Storage after PATCH', kase, JSON.stringify(expected), actual, actual === JSON.stringify(expected))
+  }
+
+  const replaced = await createWithImage('Patch replace image', 'first')
+  await t('PATCH /products/:id', 'edit title keeps image', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { title: 'Patch replace image v2' } }, (res) => res.json.data.imagePath === img('first'))
+  await recordImages('title edit keeps file', { first: true })
+  await t('PATCH /products/:id', 'replace imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { imagePath: img('second') } }, (res) => res.json.data.imagePath === img('second') && res.json.data.imageUrl?.includes('patch-'))
+  await recordImages('replace removes old file', { first: false, second: true })
+  await t('PATCH /products/:id', 'clear imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await recordImages('clear removes file', { second: false })
+
+  const sharedA = await createWithImage('Patch shared A', 'shared')
+  await createWithImage('Patch shared B', 'shared')
+  await t('PATCH /products/:id', 'clear imagePath shared with draft', '200', 'PATCH', `/products/${sharedA}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await recordImages('file shared with draft kept', { shared: true })
+
+  const deletedOwner = await createWithImage('Patch shared deleted owner', 'shared-deleted')
+  await call('DELETE', `/products/${deletedOwner}`, { token: alice.token })
+  const sharedC = await createWithImage('Patch shared C', 'shared-deleted')
+  await t('PATCH /products/:id', 'clear imagePath shared with deleted product', '200', 'PATCH', `/products/${sharedC}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await recordImages('file shared with deleted product kept', { 'shared-deleted': true })
+
+  const missing = await createWithImage('Patch missing file', 'never-uploaded')
+  await t('PATCH /products/:id', 'clear imagePath, file already missing', '200', 'PATCH', `/products/${missing}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+}
+
 await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_DESK}`, { token: alice.token, body: { title: 'x' } })
 await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_LAMP}`, { token: alice.token, body: { title: 'x' } })
 await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { title: 'hacked' } })
