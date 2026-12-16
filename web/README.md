@@ -1,22 +1,14 @@
 # TeamHub web
 
-React + Vite + TypeScript single-page app for TeamHub. It uses Tailwind CSS, shadcn/ui and the Supabase UI password-based auth block. It reads and writes data through the `teams` / `products` Edge Functions, and uses Supabase directly only for Auth, Storage (product image uploads) and Realtime (team presence).
+React + Vite + TypeScript single-page app. For setup, scripts and the architecture overview, see the [root README](../README.md).
 
-## Setup
+## Data access
 
-Requirements: Node.js 20+ and the local Supabase stack from the repository root.
+All product and team data goes through the `teams` and `products` Edge Functions (`src/lib/api.ts`). The app uses Supabase directly only for:
 
-```sh
-npx supabase start
-cd web
-npm install
-cp .env.example .env.local
-npm run dev
-```
-
-Before `npm run dev`, set `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` to the `PUBLISHABLE_KEY` value from `npx supabase status`.
-
-The app runs on http://localhost:5173. Emails sent locally (sign-up confirmation, password reset) appear in Mailpit at http://127.0.0.1:54324.
+- **Auth:** email/password (based on the Supabase UI auth block) and Google sign-in
+- **Storage:** uploading product images to the team's folder in `product-images`
+- **Realtime:** team presence on a private channel
 
 ## Environment
 
@@ -25,28 +17,23 @@ The app runs on http://localhost:5173. Emails sent locally (sign-up confirmation
 | `VITE_SUPABASE_URL`             | Supabase API URL. Locally `http://127.0.0.1:54321`. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable key from `npx supabase status`.         |
 
-`.env.local` is git-ignored. Never put a secret or `service_role` key in the frontend.
-
-## Scripts
-
-| Script            | Description                      |
-| ----------------- | -------------------------------- |
-| `npm run dev`     | Start the Vite dev server.       |
-| `npm run build`   | Type-check and build to `dist/`. |
-| `npm run preview` | Serve the production build.      |
-| `npm run lint`    | Run ESLint.                      |
+Put them in `.env.local`, which is git-ignored. Never put a secret or `service_role` key in the frontend.
 
 ## Database types
 
-`src/types/database.types.ts` is generated from the `public` schema of the local database. Run `npm run db:types` from the repository root after every migration, with the local stack running. It regenerates this file and `supabase/functions/_shared/database.types.ts`.
+`src/types/database.types.ts` is generated. Run `npm run db:types` from the repository root after every migration, with the local stack running.
 
 ## Structure
 
 ```
 src/
   pages/        route pages, lazy-loaded by the router
-  features/     feature modules (auth: provider, guards, forms, schemas)
-  components/   layout and shadcn/ui components
+  features/     feature modules: auth, teams, products (hooks, components, schemas)
+  components/   layout, form and feedback components, shadcn/ui
   lib/          Supabase client, Edge Function API client, paths, query client
   types/        API and database types
 ```
+
+`src/components/ui` holds generated shadcn/ui components and is excluded from Prettier.
+
+Production builds are deployed to Vercel. `vercel.json` rewrites every path to `index.html` for client-side routing.
