@@ -462,6 +462,9 @@
     },
     "products": {
       "verify_jwt": false
+    },
+    "purge-deleted-products": {
+      "verify_jwt": false
     }
   },
 

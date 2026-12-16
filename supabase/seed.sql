@@ -76,3 +76,6 @@ insert into public.products (id, team_id, created_by, title, description, status
    'Milk Frother', 'Handheld frother', 'active', now() - interval '6 days', null),
   ('b0000000-0000-0000-0000-000000000004', 'bbbbbbbb-0000-0000-0000-000000000002', '44444444-4444-4444-4444-444444444444',
    'French Press', 'Replaced by espresso machine', 'deleted', now() - interval '25 days', now() - interval '15 days');
+
+select vault.create_secret('http://host.docker.internal:54321', 'project_url');
+select vault.create_secret('local-dev-cron-secret', 'purge_cron_secret');

@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 function readLocalEnv() {
@@ -29,8 +30,15 @@ const PASSWORD = 'password123'
 const stamp = Date.now()
 const MISSING_ID = '00000000-0000-0000-0000-000000000000'
 
+function readCronSecret() {
+  const file = fileURLToPath(new URL('../functions/.env', import.meta.url))
+  const fromFile = existsSync(file) ? /^CRON_SECRET=(.*)$/m.exec(readFileSync(file, 'utf8'))?.[1]?.trim() : undefined
+  return process.env.CRON_SECRET ?? fromFile ?? 'local-dev-cron-secret'
+}
+const CRON_SECRET = readCronSecret()
+
 async function assertFunctionsRunning() {
-  for (const name of ['teams', 'products']) {
+  for (const name of ['teams', 'products', 'purge-deleted-products']) {
     const status = await fetch(`${FN}/${name}`, { headers: { apikey: KEY } }).then(
       (res) => res.status,
       () => null,
@@ -117,6 +125,7 @@ function summarize(res) {
   if (res.json?.error) return `${res.status} ${res.json.error.code}: ${res.json.error.message}`
   const d = res.json?.data
   if (d && Array.isArray(d.items)) return `${res.status} items=${d.items.length} total=${d.total} page=${d.page}/${d.pageSize}`
+  if (d && 'removedProducts' in d) return `${res.status} removedProducts=${d.removedProducts} removedImages=${d.removedImages}`
   if (d?.members) return `${res.status} ${d.name} members=${d.members.length}`
   if (d?.inviteCode) return `${res.status} team=${d.name}`
   if (d?.status) return `${res.status} "${d.title}" status=${d.status}${d.deletedAt ? ' deletedAt=set' : ''}${d.author ? ` author=${d.author.fullName}` : ''}`
@@ -373,6 +382,56 @@ for (const [column, value] of [
 await r('PostgREST delete', 'hard delete', '42501 permission denied', 'DELETE', `/products?id=eq.${P_CHAIR}`, { token: alice.token }, isPermissionDenied)
 await r('PostgREST select', 'other team rows hidden', '200, empty', 'GET', `/products?id=eq.${P_GRINDER}&select=id`, { token: alice.token }, (res) => res.status === 200 && res.json.length === 0)
 await t('GET /products/:id', 'chair created_at unchanged', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.title === 'Ergonomic Chair v2' && Math.abs(Date.parse(res.json.data.createdAt) - daysAgo(10).getTime()) < 120_000)
+
+const PURGE = '/purge-deleted-products'
+const withSecret = (secret) => ({ headers: { 'x-cron-secret': secret } })
+await t('POST /purge-deleted-products', 'missing secret', '401 UNAUTHORIZED', 'POST', PURGE)
+await t('POST /purge-deleted-products', 'wrong secret', '401 UNAUTHORIZED', 'POST', PURGE, withSecret('wrong-secret'))
+await t('POST /purge-deleted-products', 'user token, no secret', '401 UNAUTHORIZED', 'POST', PURGE, { token: alice.token })
+await t('GET /purge-deleted-products', 'method not allowed', '405 METHOD_NOT_ALLOWED', 'GET', PURGE, withSecret(CRON_SECRET))
+
+const purgeImage = (name) => `${ALPHA}/purge-${stamp}-${name}.png`
+for (const name of ['old', 'recent', 'shared', 'twin']) {
+  const up = await upload(purgeImage(name), 'image/png')
+  if (!up.ok) throw new Error(`upload failed: ${up.status} ${await up.text()}`)
+}
+const purgeFixture = (title, status, deletedDaysAgo, image) => ({
+  team_id: ALPHA,
+  created_by: alice.id,
+  title,
+  status,
+  created_at: daysAgo(30).toISOString(),
+  deleted_at: deletedDaysAgo === null ? null : daysAgo(deletedDaysAgo).toISOString(),
+  image_path: image ? purgeImage(image) : null,
+})
+const purgeFixtures = await insertFixtures([
+  purgeFixture('Purge expired with image', 'deleted', 20, 'old'),
+  purgeFixture('Purge recent with image', 'deleted', 3, 'recent'),
+  purgeFixture('Purge expired shared image', 'deleted', 20, 'shared'),
+  purgeFixture('Purge active shared image', 'active', null, 'shared'),
+  purgeFixture('Purge expired no image', 'deleted', 20, null),
+  purgeFixture('Purge expired twin A', 'deleted', 15, 'twin'),
+  purgeFixture('Purge expired twin B', 'deleted', 16, 'twin'),
+])
+const purgeIds = Object.values(purgeFixtures)
+
+async function imageExists(path) {
+  const res = await fetch(`${API}/storage/v1/object/authenticated/product-images/${path}`, {
+    headers: { apikey: SERVICE_ROLE_JWT, Authorization: `Bearer ${SERVICE_ROLE_JWT}` },
+  })
+  await res.arrayBuffer()
+  return res.ok
+}
+
+await t('POST /purge-deleted-products', 'purges expired products and images', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts >= 5 && res.json.data.removedImages >= 2)
+await r('PostgREST select', 'after purge: only recent and active rows left', '200, 2 rows', 'GET', `/products?id=in.(${purgeIds.join(',')})&select=title`, { token: SERVICE_ROLE_JWT, headers: { apikey: SERVICE_ROLE_JWT } }, (res) => res.status === 200 && res.json.map((p) => p.title).sort().join('|') === 'Purge active shared image|Purge recent with image')
+{
+  const expected = { old: false, recent: true, shared: true, twin: false }
+  const actual = Object.fromEntries(await Promise.all(Object.keys(expected).map(async (name) => [name, await imageExists(purgeImage(name))])))
+  const pass = Object.keys(expected).every((name) => actual[name] === expected[name])
+  record('Storage after purge', 'expired removed; recent and shared kept', JSON.stringify(expected), JSON.stringify(actual), pass)
+}
+await t('POST /purge-deleted-products', 'second run is a no-op', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts === 0 && res.json.data.removedImages === 0)
 
 {
   const res = await fetch(`${API}/storage/v1/object/product-images`, {

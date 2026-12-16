@@ -35,3 +35,5 @@ jobs:
         working-directory: supabase/functions/teams
       - run: deno check index.ts
         working-directory: supabase/functions/products
+      - run: deno check index.ts
+        working-directory: supabase/functions/purge-deleted-products
