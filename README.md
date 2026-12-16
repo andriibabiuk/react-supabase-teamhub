@@ -4,7 +4,7 @@ A team product catalog: sign up, create or join a team, and manage your team's p
 
 [![CI](https://github.com/andriibabiuk/react-supabase-teamhub/actions/workflows/ci.yml/badge.svg)](https://github.com/andriibabiuk/react-supabase-teamhub/actions/workflows/ci.yml)
 
-**Live demo:** https://react-supabase-teamhub.vercel.app (confirmation emails may land in spam).
+**Live demo:** https://react-supabase-teamhub.vercel.app (emails may land in spam).
 
 ## Features
 
@@ -57,7 +57,7 @@ Key decisions:
 - **Column grants plus a status trigger.** `authenticated` can insert and update only specific columns. A trigger enforces the status rules: new products start as `draft`, only drafts can be edited, and `deleted` is final. Direct PostgREST calls cannot get around this. No table gets automatic grants: every grant is explicit in the migrations.
 - **Private bucket with team folders.** Images live at `product-images/{team_id}/{file}`. Storage policies limit each user to their own team's folder, and images are shown through signed URLs that last 1 hour. Replacing or clearing an image removes the old file unless another product still uses it.
 - **Private presence channel.** Each team has a private Realtime channel, `team:{team_id}:presence`. RLS on `realtime.messages` lets only members of that team join.
-- **Daily purge.** `pg_cron` calls the `purge-deleted-products` Edge Function through `pg_net`. It reads the URL and a shared secret from Vault. The function removes images through the Storage API, then deletes the rows. Deleting Storage objects with SQL would leave their files behind.
+- **Daily purge.** `pg_cron` calls the `purge-deleted-products` Edge Function through `pg_net`. The job reads the project URL and a shared secret from Vault. The function removes images through the Storage API, then deletes the rows. Deleting Storage objects with SQL would leave their files behind.
 
 ## Local development
 
@@ -67,7 +67,7 @@ Prerequisites: Node.js 24, Docker Desktop, Deno 2 (only for `deno check`).
 npm install                                              # Supabase CLI
 cp supabase/functions/.env.example supabase/functions/.env
 cp supabase/.env.example supabase/.env                   # optional: Google OAuth credentials
-npx supabase start                                       # applies migrations and seed
+npx supabase start                                       # first start applies migrations and seed
 npm run functions:serve                                  # keep running in a second terminal
 
 cd web
@@ -78,41 +78,40 @@ npm run dev
 
 The value for `VITE_SUPABASE_PUBLISHABLE_KEY` is the `PUBLISHABLE_KEY` printed by `npx supabase status`.
 
-| File | Purpose | Committed |
-|---|---|---|
-| `web/.env.local` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | no (`.env.example` is) |
-| `supabase/functions/.env` | `CRON_SECRET` for the purge function, local-only value | no (`.env.example` is) |
-| `supabase/.env` | Google OAuth client ID and secret; email sign-in works without it | no (`.env.example` is) |
+| File                      | Purpose                                                           | Committed              |
+| ------------------------- | ----------------------------------------------------------------- | ---------------------- |
+| `web/.env.local`          | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`              | no (`.env.example` is) |
+| `supabase/functions/.env` | `CRON_SECRET` for the purge function, local-only value            | no (`.env.example` is) |
+| `supabase/.env`           | Google OAuth client ID and secret; email sign-in works without it | no (`.env.example` is) |
 
 Seed users (password `password123`): `alice@alpha.test` and `adam@alpha.test` in Team Alpha (invite code `ALPHA234`), `bella@beta.test` and `ben@beta.test` in Team Beta (`BETA2345`).
 
-| URL | What |
-|---|---|
-| http://localhost:5173 | Web app |
-| http://127.0.0.1:54321 | Supabase API (Edge Functions at `/functions/v1`) |
-| http://127.0.0.1:54323 | Supabase Studio |
-| http://127.0.0.1:54324 | Mailpit (local emails: confirmation, password reset) |
-| `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | Database |
+| URL                                                       | What                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------- |
+| http://localhost:5173                                     | Web app                                              |
+| http://127.0.0.1:54321                                    | Supabase API (Edge Functions at `/functions/v1`)     |
+| http://127.0.0.1:54323                                    | Supabase Studio                                      |
+| http://127.0.0.1:54324                                    | Mailpit (local emails: confirmation, password reset) |
+| `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | Database                                             |
 
 ## Scripts and tests
 
 Repository root:
 
-| Script | Description |
-|---|---|
-| `npm run db:reset` | Recreate the local database from migrations and seed. |
-| `npm run db:types` | Regenerate `database.types.ts` for the web app and the Edge Functions. Run it after every migration. |
-| `npm run functions:serve` | Serve the Edge Functions locally. |
-| `npm run test:api` | Run the end-to-end API tests against the local stack. |
+| Script                    | Description                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run db:reset`        | Recreate the local database from migrations and seed.                                                |
+| `npm run db:types`        | Regenerate `database.types.ts` for the web app and the Edge Functions. Run it after every migration. |
+| `npm run functions:serve` | Serve the Edge Functions locally.                                                                    |
+| `npm run test:api`        | Run the end-to-end API tests against the local stack.                                                |
 
 `web/`: `npm run dev`, `build`, `preview`, `lint`, `format`, `format:check`.
 
-`npm run test:api` covers auth, teams, products, validation, RLS and grants through direct PostgREST calls, storage policies and signed URLs, image cleanup, and the purge. It needs the local stack and `functions:serve`, and expects a freshly seeded database:
+`npm run test:api` covers auth, teams, products, validation, RLS and grants through direct PostgREST calls, storage policies and signed URLs, image cleanup, and the purge. It creates its own users, teams and fixtures, so it can run repeatedly without a reset. It needs:
 
-```sh
-npm run db:reset
-npm run test:api
-```
+- the local stack running with migrations and seed applied (`npx supabase start` or `npm run db:reset`). The seed grants `service_role` the `insert` on `products` that the test fixtures use.
+- `npm run functions:serve` running.
+- `supabase/functions/.env` with `CRON_SECRET`. The tests and the purge function both read it.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request to `main`:
 
@@ -129,4 +128,3 @@ API reference and backend details: [supabase/README.md](supabase/README.md). Fro
 - Images uploaded during a save that never completed (for example, the tab was closed) are not cleaned up.
 - The purge runs once a day, so a deleted product can stay up to about 15 days.
 - The API tests need Docker and run locally only, not in CI. There are no frontend unit tests.
-- The live demo sends email through Supabase's default sender, which is rate-limited.
