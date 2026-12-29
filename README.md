@@ -125,6 +125,7 @@ API reference and backend details: [supabase/README.md](supabase/README.md). Fro
 - A user belongs to at most one team and cannot leave it. There are no team roles, and the invite code cannot be rotated.
 - Only drafts can be edited. A published product can only be deleted.
 - Signed image URLs expire after 1 hour. A page left open longer shows broken images until the product list is fetched again (on navigation, a filter change, or an edit).
+- Every list request signs image URLs again, so the browser downloads the same images again instead of using its cache.
 - Images uploaded during a save that never completed (for example, the tab was closed) are not cleaned up.
 - The purge runs once a day, so a deleted product can stay up to about 15 days.
 - The API tests need Docker and run locally only, not in CI. There are no frontend unit tests.

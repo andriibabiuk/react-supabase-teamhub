@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { MAX_IMAGE_SIZE_MEGABYTES, PRODUCT_IMAGE_ACCEPT } from '@/features/products/product-schemas'
+import { MAX_ORIGINAL_IMAGE_SIZE_MEGABYTES, PRODUCT_IMAGE_ACCEPT } from '@/features/products/product-schemas'
 
 const INPUT_ID = 'product-image'
 const HINT_ID = `${INPUT_ID}-hint`
@@ -18,6 +18,7 @@ type ProductImageFieldProps = {
   currentImageUrl: string | null
   hasCurrentImage: boolean
   error?: string
+  isPreparing: boolean
   disabled?: boolean
   onSelect: (file: File) => void
   onRemove: () => void
@@ -57,6 +58,7 @@ export function ProductImageField({
   currentImageUrl,
   hasCurrentImage,
   error,
+  isPreparing,
   disabled = false,
   onSelect,
   onRemove,
@@ -64,7 +66,8 @@ export function ProductImageField({
   const inputRef = useRef<HTMLInputElement>(null)
   const { preview, replacePreview } = useFilePreview()
   const hasImage = Boolean(imageFile) || hasCurrentImage
-  const selectedPreviewUrl = imageFile && preview?.file === imageFile && !error ? preview.url : null
+  const isPreviewReady = preview?.file === imageFile && !isPreparing && !error
+  const selectedPreviewUrl = preview && isPreviewReady ? preview.url : null
   const previewUrl = imageFile ? selectedPreviewUrl : hasCurrentImage ? currentImageUrl : null
 
   const handleFileChange = (file: File | undefined) => {
@@ -91,6 +94,11 @@ export function ProductImageField({
         />
       )}
       {imageFile && <p className="truncate text-sm text-muted-foreground">{imageFile.name}</p>}
+      {isPreparing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Preparing image...
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => inputRef.current?.click()}>
           <ImagePlus aria-hidden="true" />
@@ -118,7 +126,7 @@ export function ProductImageField({
         }}
       />
       <p id={HINT_ID} className="text-xs text-muted-foreground">
-        JPG, PNG or WebP, up to {MAX_IMAGE_SIZE_MEGABYTES} MB.
+        JPG, PNG or WebP, up to {MAX_ORIGINAL_IMAGE_SIZE_MEGABYTES} MB. Large images are compressed before upload.
       </p>
       {error && (
         <p id={ERROR_ID} className="text-sm text-destructive">

@@ -3,9 +3,11 @@ import { z } from 'zod'
 const MAX_TITLE_LENGTH = 200
 const MAX_DESCRIPTION_LENGTH = 5000
 const BYTES_PER_MEGABYTE = 1024 * 1024
-export const MAX_IMAGE_SIZE_MEGABYTES = 5
+const MAX_IMAGE_SIZE_MEGABYTES = 5
+export const MAX_ORIGINAL_IMAGE_SIZE_MEGABYTES = 20
 
 const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MEGABYTES * BYTES_PER_MEGABYTE
+export const MAX_ORIGINAL_IMAGE_SIZE_BYTES = MAX_ORIGINAL_IMAGE_SIZE_MEGABYTES * BYTES_PER_MEGABYTE
 
 export const PRODUCT_IMAGE_EXTENSIONS = {
   'image/jpeg': 'jpg',
@@ -23,8 +25,10 @@ export function isProductImageType(type: string): type is ProductImageType {
 
 const imageFileSchema = z
   .instanceof(File)
-  .refine((file) => isProductImageType(file.type), 'Image must be a JPG, PNG or WebP file')
-  .refine((file) => file.size <= MAX_IMAGE_SIZE_BYTES, `Image must be ${MAX_IMAGE_SIZE_MEGABYTES} MB or smaller`)
+  .refine(
+    (file) => file.size <= MAX_IMAGE_SIZE_BYTES,
+    `Image is larger than ${MAX_IMAGE_SIZE_MEGABYTES} MB even after compression. Choose a smaller one.`,
+  )
 
 export const productFormSchema = z.object({
   title: z

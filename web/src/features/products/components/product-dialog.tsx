@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { Product } from '@/types/api'
@@ -20,6 +20,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProductDetailsContent } from '@/features/products/components/product-details-content'
 import { ProductImageField } from '@/features/products/components/product-image-field'
+import { prepareProductImage } from '@/features/products/product-image-compression'
 import { productFormSchema, type ProductFormValues } from '@/features/products/product-schemas'
 import { canEditProduct } from '@/features/products/product-status'
 import { isProductChangedError, useCreateProduct, useUpdateProduct } from '@/features/products/use-product-mutations'
@@ -160,6 +161,12 @@ function ProductFormSkeleton() {
   )
 }
 
+type ImageSelection = {
+  file: File
+  isPreparing: boolean
+  error?: string
+}
+
 type ProductFormProps = {
   product: Product | null
   isPending: boolean
@@ -172,6 +179,9 @@ type ProductFormProps = {
 function ProductForm({ product, isPending, isReloading = false, errorMessage, errorAction, onSave }: ProductFormProps) {
   const isEditing = product !== null
   const isDisabled = isPending || isReloading
+  const [imageSelection, setImageSelection] = useState<ImageSelection | null>(null)
+  const latestImageFileRef = useRef<File | null>(null)
+  const isPreparingImage = imageSelection?.isPreparing ?? false
 
   const {
     register,
@@ -188,14 +198,32 @@ function ProductForm({ product, isPending, isReloading = false, errorMessage, er
       keepCurrentImage: Boolean(product?.imagePath),
     },
   })
-  const imageFile = useWatch({ control, name: 'imageFile' })
   const keepCurrentImage = useWatch({ control, name: 'keepCurrentImage' })
 
-  const handleImageSelect = (file: File) => setValue('imageFile', file, { shouldValidate: true, shouldDirty: true })
+  const handleImageSelect = async (file: File) => {
+    latestImageFileRef.current = file
+    setImageSelection({ file, isPreparing: true })
+    setValue('imageFile', null, { shouldValidate: true })
+    try {
+      const preparedFile = await prepareProductImage(file)
+      if (latestImageFileRef.current !== file) return
+      setValue('imageFile', preparedFile, { shouldValidate: true, shouldDirty: true })
+      setImageSelection({ file, isPreparing: false })
+    } catch (error) {
+      if (latestImageFileRef.current !== file) return
+      setImageSelection({ file, isPreparing: false, error: getErrorMessage(error) })
+    }
+  }
 
   const handleImageRemove = () => {
+    latestImageFileRef.current = null
+    setImageSelection(null)
     setValue('imageFile', null, { shouldValidate: true, shouldDirty: true })
     setValue('keepCurrentImage', false, { shouldDirty: true })
+  }
+
+  const handleSave = (values: ProductFormValues) => {
+    if (!isPreparingImage && !imageSelection?.error) onSave(values)
   }
 
   const submitLabel = isEditing ? 'Save changes' : 'Create product'
@@ -206,7 +234,7 @@ function ProductForm({ product, isPending, isReloading = false, errorMessage, er
       <ProductFormHeader isEditing={isEditing} />
       <form
         id={FORM_ID}
-        onSubmit={handleSubmit(onSave)}
+        onSubmit={handleSubmit(handleSave)}
         noValidate
         aria-label={isEditing ? 'Edit product' : 'New product'}
         className="grid gap-5"
@@ -232,12 +260,13 @@ function ProductForm({ product, isPending, isReloading = false, errorMessage, er
           />
         </fieldset>
         <ProductImageField
-          imageFile={imageFile}
+          imageFile={imageSelection?.file ?? null}
           currentImageUrl={product?.imageUrl ?? null}
           hasCurrentImage={keepCurrentImage}
-          error={errors.imageFile?.message}
+          error={imageSelection?.error ?? errors.imageFile?.message}
+          isPreparing={isPreparingImage}
           disabled={isDisabled}
-          onSelect={handleImageSelect}
+          onSelect={(file) => void handleImageSelect(file)}
           onRemove={handleImageRemove}
         />
         <FormError message={errorMessage} />
@@ -249,7 +278,7 @@ function ProductForm({ product, isPending, isReloading = false, errorMessage, er
             Cancel
           </Button>
         </DialogClose>
-        <Button type="submit" form={FORM_ID} disabled={isDisabled}>
+        <Button type="submit" form={FORM_ID} disabled={isDisabled || isPreparingImage}>
           {isPending ? pendingLabel : submitLabel}
         </Button>
       </DialogFooter>
