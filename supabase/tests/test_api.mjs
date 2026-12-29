@@ -376,6 +376,57 @@ await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', '
   await t('PATCH /products/:id', 'clear imagePath, file already missing', '200', 'PATCH', `/products/${missing}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
 }
 
+{
+  const img = (name) => `${ALPHA}/guard-${stamp}-${name}.png`
+  const storage = (method, path, { token = adam.token, body, headers = {} } = {}) => fetch(`${API}/storage/v1/object${path}`, {
+    method,
+    headers: { apikey: KEY, Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': body instanceof Uint8Array ? 'image/png' : 'application/json' }), ...headers },
+    body: body === undefined || body instanceof Uint8Array ? body : JSON.stringify(body),
+  })
+  const removeImage = (name, token) => storage('DELETE', '/product-images', { token, body: { prefixes: [img(name)] } })
+  const imageIntact = async (name) => {
+    const res = await storage('GET', `/authenticated/product-images/${img(name)}`, { token: SERVICE_ROLE_JWT, headers: { apikey: SERVICE_ROLE_JWT } })
+    return res.ok && Buffer.from(await res.arrayBuffer()).equals(Buffer.from(PNG))
+  }
+  const recordRejected = async (kase, name, res) => {
+    const intact = await imageIntact(name)
+    record('Storage policies', kase, 'image intact', `${res.status} intact=${intact}`, intact)
+  }
+  const uploadImage = async (name, token) => {
+    const up = await upload(img(name), 'image/png', token)
+    if (!up.ok) throw new Error(`upload failed: ${up.status} ${await up.text()}`)
+  }
+  const createWithImage = async (title, name) => {
+    await uploadImage(name, alice.token)
+    return (await call('POST', '/products', { token: alice.token, body: { title, imagePath: img(name) } })).json.data.id
+  }
+  const OTHER_PNG = new Uint8Array([...PNG, 0])
+
+  for (const name of ['upsert', 'replace', 'move', 'delete', 'bulk-delete']) {
+    const id = await createWithImage(`Guard active ${name}`, name)
+    await t('POST /products/:id/publish', `publish product for image ${name}`, '200', 'POST', `/products/${id}/publish`, { token: alice.token })
+  }
+  await recordRejected('teammate upserts over active product image', 'upsert', await storage('POST', `/product-images/${img('upsert')}`, { body: OTHER_PNG, headers: { 'x-upsert': 'true' } }))
+  await recordRejected('teammate replaces active product image', 'replace', await storage('PUT', `/product-images/${img('replace')}`, { body: OTHER_PNG }))
+  await recordRejected('teammate moves active product image', 'move', await storage('POST', '/move', { body: { bucketId: 'product-images', sourceKey: img('move'), destinationKey: img('moved') } }))
+  await recordRejected('teammate deletes active product image', 'delete', await storage('DELETE', `/product-images/${img('delete')}`))
+  await recordRejected('teammate bulk deletes active product image', 'bulk-delete', await removeImage('bulk-delete'))
+
+  const draft = await createWithImage('Guard draft', 'draft-old')
+  await recordRejected('teammate deletes draft image in use', 'draft-old', await removeImage('draft-old'))
+  await uploadImage('draft-new', adam.token)
+  await r('PostgREST update', 'teammate points draft to new image', '200', 'PATCH', `/products?id=eq.${draft}&select=image_path`, { token: adam.token, body: { image_path: img('draft-new') } }, (res) => res.status === 200 && res.json[0]?.image_path === img('draft-new'))
+  await uploadImage('unused', alice.token)
+  await recordRejected('other team deletes unused image', 'unused', await removeImage('unused', bella.token))
+  await removeImage('draft-old')
+  const draftImages = { old: await imageExists(img('draft-old')), new: await imageIntact('draft-new') }
+  record('Storage policies', 'teammate deletes replaced draft image', '{"old":false,"new":true}', JSON.stringify(draftImages), !draftImages.old && draftImages.new)
+
+  const deleted = await createWithImage('Guard deleted', 'deleted')
+  await call('DELETE', `/products/${deleted}`, { token: alice.token })
+  await recordRejected('teammate deletes soft-deleted product image', 'deleted', await removeImage('deleted'))
+}
+
 await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_DESK}`, { token: alice.token, body: { title: 'x' } })
 await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_LAMP}`, { token: alice.token, body: { title: 'x' } })
 await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { title: 'hacked' } })
@@ -472,7 +523,7 @@ await t('POST /purge-deleted-products', 'second run is a no-op', '200', 'POST', 
 {
   const res = await fetch(`${API}/storage/v1/object/product-images`, {
     method: 'DELETE',
-    headers: { apikey: KEY, Authorization: `Bearer ${alice.token}`, 'Content-Type': 'application/json' },
+    headers: { apikey: SERVICE_ROLE_JWT, Authorization: `Bearer ${SERVICE_ROLE_JWT}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prefixes: uploadedPaths }),
   })
   if (!res.ok) console.warn(`Could not remove test uploads: ${res.status}`)

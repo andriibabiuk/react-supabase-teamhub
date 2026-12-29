@@ -55,7 +55,7 @@ Key decisions:
 
 - **Writes go through Edge Functions, as the user.** The functions call Postgres with the caller's JWT, so RLS applies to every query. They add validation, a stable error format, and signed image URLs on top.
 - **Column grants plus a status trigger.** `authenticated` can insert and update only specific columns. A trigger enforces the status rules: new products start as `draft`, only drafts can be edited, and `deleted` is final. Direct PostgREST calls cannot get around this. No table gets automatic grants: every grant is explicit in the migrations.
-- **Private bucket with team folders.** Images live at `product-images/{team_id}/{file}`. Storage policies limit each user to their own team's folder, and images are shown through signed URLs that last 1 hour. Replacing or clearing an image removes the old file unless another product still uses it.
+- **Private bucket with team folders.** Images live at `product-images/{team_id}/{file}`. Storage policies limit each user to their own team's folder. Uploaded files cannot be overwritten or moved, and a file cannot be deleted while any product, including a soft-deleted one, still uses it. Images are shown through signed URLs that last 1 hour. Replacing or clearing an image removes the old file unless another product still uses it.
 - **Private presence channel.** Each team has a private Realtime channel, `team:{team_id}:presence`. RLS on `realtime.messages` lets only members of that team join.
 - **Daily purge.** `pg_cron` calls the `purge-deleted-products` Edge Function through `pg_net`. The job reads the project URL and a shared secret from Vault. The function removes images through the Storage API, then deletes the rows. Deleting Storage objects with SQL would leave their files behind.
 
