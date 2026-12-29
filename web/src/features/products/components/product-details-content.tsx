@@ -1,16 +1,15 @@
 import type { Product } from '@/types/api'
-import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ProductStatusBadge } from '@/features/products/components/product-status-badge'
 import { PRODUCT_READ_ONLY_REASONS } from '@/features/products/product-status'
 
 type ProductDetailsContentProps = {
   product: Product
-  className?: string
 }
 
-export function ProductDetailsContent({ product, className }: ProductDetailsContentProps) {
+export function ProductDetailsContent({ product }: ProductDetailsContentProps) {
   return (
-    <DialogContent className={className}>
+    <>
       <DialogHeader className="pr-8">
         <DialogTitle className="leading-snug wrap-break-word">{product.title}</DialogTitle>
         <DialogDescription>{PRODUCT_READ_ONLY_REASONS[product.status]}</DialogDescription>
@@ -33,6 +32,6 @@ export function ProductDetailsContent({ product, className }: ProductDetailsCont
         )}
       </div>
       <DialogFooter showCloseButton />
-    </DialogContent>
+    </>
   )
 }

@@ -71,7 +71,9 @@ export type CreateProductInput = {
   imagePath?: string | null
 }
 
-export type UpdateProductInput = Partial<CreateProductInput>
+export type UpdateProductInput = Partial<CreateProductInput> & {
+  updatedAt: string
+}
 
 export type ApiSuccessBody<T> = {
   data: T

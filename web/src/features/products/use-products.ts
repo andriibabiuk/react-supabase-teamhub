@@ -14,6 +14,16 @@ export function useProducts(params: ProductListParams, { enabled = true }: { ena
   })
 }
 
+export function useLatestProduct(productId: string) {
+  return useQuery({
+    queryKey: productQueryKeys.detail(productId),
+    queryFn: () => productsApi.get(productId),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnMount: 'always',
+  })
+}
+
 export function countPages(total: number, pageSize: number) {
   return Math.max(1, Math.ceil(total / pageSize))
 }

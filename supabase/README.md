@@ -25,9 +25,11 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 | `GET` | `/products` | `page`, `pageSize` (≤ 50), `status`, `createdFrom`, `createdTo`, `createdBy`, `search` | `200` `{ items, page, pageSize, total }` | Excludes deleted products unless you pass `status=deleted`. Newest first. `search` uses web-search syntax with prefix matching. |
 | `GET` | `/products/:id` | – | `200` product | Soft-deleted products are returned too. |
 | `POST` | `/products` | `{ title, description?, imagePath? }` | `201` product | Created as `draft` in your team. `403 NO_TEAM` if you are not in a team. |
-| `PATCH` | `/products/:id` | at least one of `title`, `description`, `imagePath` | `200` product | Drafts only. Otherwise `400 PRODUCT_NOT_EDITABLE`. When `imagePath` changes or is cleared, the old file is removed unless another product still uses it. |
+| `PATCH` | `/products/:id` | `updatedAt` and at least one of `title`, `description`, `imagePath` | `200` product | Drafts only. Otherwise `400 PRODUCT_NOT_EDITABLE`. `409 PRODUCT_CHANGED` if the product changed after `updatedAt`; nothing is saved. When `imagePath` changes or is cleared, the old file is removed unless another product still uses it. |
 | `POST` | `/products/:id/publish` | – | `200` product | Action sub-resource: `draft` → `active`. Otherwise `400 INVALID_STATUS_TRANSITION`. |
 | `DELETE` | `/products/:id` | – | `200` product | Soft delete: sets `status=deleted` and `deletedAt`. |
+
+`updatedAt` must be the exact string from the last product response. It has microsecond precision, so do not pass it through a JavaScript `Date`.
 
 `imagePath` must be `{team_id}/{file}` inside the `product-images` bucket. Responses include `imageUrl`, a signed URL that is valid for 1 hour, or `null`.
 

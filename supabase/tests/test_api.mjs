@@ -160,6 +160,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 864e5)
 const day = (n) => daysAgo(n).toISOString().slice(0, 10)
 const list = (query = '') => `/products${query ? `?${query}` : ''}`
 const search = (text) => list(`search=${encodeURIComponent(text)}`)
+const updatedAt = async (id) => (await call('GET', `/products/${id}`, { token: alice.token })).json.data.updatedAt
 const total = (n) => (res) => res.json.data.total === n
 
 const alice = await createUser('alice')
@@ -331,15 +332,15 @@ await t('POST /products', 'title wrong type', '400 VALIDATION_ERROR', 'POST', '/
 await t('POST /products', 'invalid JSON', '400 INVALID_JSON', 'POST', '/products', { token: alice.token, rawBody: 'nope' })
 await t('POST /products', 'user without team', '403 NO_TEAM', 'POST', '/products', { token: loner.token, body: { title: 'x' } })
 
-await t('PATCH /products/:id', 'edit own draft', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { title: 'Desk Organizer v2', description: null } }, (res) => res.json.data.title === 'Desk Organizer v2' && res.json.data.description === null)
-await t('PATCH /products/:id', 'whitespace description -> null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { description: '   ' } }, (res) => res.json.data.description === null)
-await t('PATCH /products/:id', 'set imagePath -> imageUrl', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${ALPHA}/lamp.png` } }, (res) => res.json.data.imageUrl?.includes('lamp.png'))
-await t('PATCH /products/:id', 'clear imagePath -> imageUrl null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null && res.json.data.imageUrl === null)
-await t('PATCH /products/:id', 'imagePath .gif', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${ALPHA}/x.gif` } })
-await t('PATCH /products/:id', 'teammate edits draft', '200', 'PATCH', `/products/${newId}`, { token: adam.token, body: { description: 'Edited by Adam' } }, (res) => res.json.data.createdBy === alice.id && res.json.data.description === 'Edited by Adam')
+await t('PATCH /products/:id', 'edit own draft', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), title: 'Desk Organizer v2', description: null } }, (res) => res.json.data.title === 'Desk Organizer v2' && res.json.data.description === null)
+await t('PATCH /products/:id', 'whitespace description -> null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), description: '   ' } }, (res) => res.json.data.description === null)
+await t('PATCH /products/:id', 'set imagePath -> imageUrl', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), imagePath: `${ALPHA}/lamp.png` } }, (res) => res.json.data.imageUrl?.includes('lamp.png'))
+await t('PATCH /products/:id', 'clear imagePath -> imageUrl null', '200', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), imagePath: null } }, (res) => res.json.data.imagePath === null && res.json.data.imageUrl === null)
+await t('PATCH /products/:id', 'imagePath .gif', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), imagePath: `${ALPHA}/x.gif` } })
+await t('PATCH /products/:id', 'teammate edits draft', '200', 'PATCH', `/products/${newId}`, { token: adam.token, body: { updatedAt: await updatedAt(newId), description: 'Edited by Adam' } }, (res) => res.json.data.createdBy === alice.id && res.json.data.description === 'Edited by Adam')
 await t('PATCH /products/:id', 'empty body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: {} })
-await t('PATCH /products/:id', 'status in body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { status: 'active' } })
-await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { imagePath: `${BETA}/x.png` } })
+await t('PATCH /products/:id', 'status in body', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), status: 'active' } })
+await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), imagePath: `${BETA}/x.png` } })
 {
   const img = (name) => `${ALPHA}/patch-${stamp}-${name}.png`
   for (const name of ['first', 'second', 'shared', 'shared-deleted']) {
@@ -354,26 +355,26 @@ await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', '
   }
 
   const replaced = await createWithImage('Patch replace image', 'first')
-  await t('PATCH /products/:id', 'edit title keeps image', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { title: 'Patch replace image v2' } }, (res) => res.json.data.imagePath === img('first'))
+  await t('PATCH /products/:id', 'edit title keeps image', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { updatedAt: await updatedAt(replaced), title: 'Patch replace image v2' } }, (res) => res.json.data.imagePath === img('first'))
   await recordImages('title edit keeps file', { first: true })
-  await t('PATCH /products/:id', 'replace imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { imagePath: img('second') } }, (res) => res.json.data.imagePath === img('second') && res.json.data.imageUrl?.includes('patch-'))
+  await t('PATCH /products/:id', 'replace imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { updatedAt: await updatedAt(replaced), imagePath: img('second') } }, (res) => res.json.data.imagePath === img('second') && res.json.data.imageUrl?.includes('patch-'))
   await recordImages('replace removes old file', { first: false, second: true })
-  await t('PATCH /products/:id', 'clear imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await t('PATCH /products/:id', 'clear imagePath', '200', 'PATCH', `/products/${replaced}`, { token: alice.token, body: { updatedAt: await updatedAt(replaced), imagePath: null } }, (res) => res.json.data.imagePath === null)
   await recordImages('clear removes file', { second: false })
 
   const sharedA = await createWithImage('Patch shared A', 'shared')
   await createWithImage('Patch shared B', 'shared')
-  await t('PATCH /products/:id', 'clear imagePath shared with draft', '200', 'PATCH', `/products/${sharedA}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await t('PATCH /products/:id', 'clear imagePath shared with draft', '200', 'PATCH', `/products/${sharedA}`, { token: alice.token, body: { updatedAt: await updatedAt(sharedA), imagePath: null } }, (res) => res.json.data.imagePath === null)
   await recordImages('file shared with draft kept', { shared: true })
 
   const deletedOwner = await createWithImage('Patch shared deleted owner', 'shared-deleted')
   await call('DELETE', `/products/${deletedOwner}`, { token: alice.token })
   const sharedC = await createWithImage('Patch shared C', 'shared-deleted')
-  await t('PATCH /products/:id', 'clear imagePath shared with deleted product', '200', 'PATCH', `/products/${sharedC}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await t('PATCH /products/:id', 'clear imagePath shared with deleted product', '200', 'PATCH', `/products/${sharedC}`, { token: alice.token, body: { updatedAt: await updatedAt(sharedC), imagePath: null } }, (res) => res.json.data.imagePath === null)
   await recordImages('file shared with deleted product kept', { 'shared-deleted': true })
 
   const missing = await createWithImage('Patch missing file', 'never-uploaded')
-  await t('PATCH /products/:id', 'clear imagePath, file already missing', '200', 'PATCH', `/products/${missing}`, { token: alice.token, body: { imagePath: null } }, (res) => res.json.data.imagePath === null)
+  await t('PATCH /products/:id', 'clear imagePath, file already missing', '200', 'PATCH', `/products/${missing}`, { token: alice.token, body: { updatedAt: await updatedAt(missing), imagePath: null } }, (res) => res.json.data.imagePath === null)
 }
 
 {
@@ -427,14 +428,43 @@ await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', '
   await recordRejected('teammate deletes soft-deleted product image', 'deleted', await removeImage('deleted'))
 }
 
-await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_DESK}`, { token: alice.token, body: { title: 'x' } })
-await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_LAMP}`, { token: alice.token, body: { title: 'x' } })
-await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { title: 'hacked' } })
-await t('PATCH /products/:id', 'non-existent id', '404 NOT_FOUND', 'PATCH', `/products/${MISSING_ID}`, { token: alice.token, body: { title: 'x' } })
+{
+  const image = `${ALPHA}/conflict-${stamp}.png`
+  const up = await upload(image, 'image/png')
+  if (!up.ok) throw new Error(`upload failed: ${up.status} ${await up.text()}`)
+  const { id, updatedAt: opened } = (await call('POST', '/products', { token: alice.token, body: { title: 'Conflict draft', description: 'Original', imagePath: image } })).json.data
+  const path = `/products/${id}`
+
+  await t('PATCH /products/:id', 'only updatedAt', '400 VALIDATION_ERROR', 'PATCH', path, { token: alice.token, body: { updatedAt: opened } })
+  await t('PATCH /products/:id', 'missing updatedAt', '400 VALIDATION_ERROR', 'PATCH', path, { token: alice.token, body: { title: 'x' } }, (res) => res.json.error.details[0].field === 'updatedAt')
+  for (const value of ['yesterday', '2026-01-01', '0000-01-01T00:00:00Z', '2026-01-01T00:00:00+23:59', '', null, 1]) {
+    await t('PATCH /products/:id', `updatedAt ${JSON.stringify(value)}`, '400 VALIDATION_ERROR', 'PATCH', path, { token: alice.token, body: { title: 'x', updatedAt: value } })
+  }
+
+  const first = await t('PATCH /products/:id', 'current updatedAt', '200', 'PATCH', path, { token: alice.token, body: { description: 'Edited by Alice', updatedAt: opened } }, (res) => res.json.data.description === 'Edited by Alice' && res.json.data.updatedAt !== opened)
+  await t('PATCH /products/:id', 'teammate sends old updatedAt', '409 PRODUCT_CHANGED', 'PATCH', path, { token: adam.token, body: { title: 'Edited by Adam', description: 'Original', imagePath: null, updatedAt: opened } })
+  await t('GET /products/:id', 'first change kept after conflict', '200', 'GET', path, { token: adam.token }, (res) => res.json.data.title === 'Conflict draft' && res.json.data.description === 'Edited by Alice' && res.json.data.imagePath === image)
+  const kept = await imageExists(image)
+  record('Storage after PATCH', 'conflict keeps file', 'true', `${kept}`, kept)
+
+  const second = await t('PATCH /products/:id', 'updatedAt from previous PATCH response', '200', 'PATCH', path, { token: adam.token, body: { title: 'Edited by Adam', updatedAt: first.json?.data?.updatedAt } }, (res) => res.json.data.title === 'Edited by Adam' && res.json.data.description === 'Edited by Alice')
+  const racers = await Promise.all([alice, adam].map(({ token }, i) => call('PATCH', path, { token, body: { title: `Race ${i}`, updatedAt: second.json?.data?.updatedAt } })))
+  const statuses = racers.map((res) => res.status).sort().join()
+  record('PATCH /products/:id', 'parallel edits with the same updatedAt', '200,409', statuses, statuses === '200,409')
+
+  const beforePublish = await updatedAt(id)
+  await call('POST', `${path}/publish`, { token: alice.token })
+  await t('PATCH /products/:id', 'old updatedAt after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', path, { token: adam.token, body: { title: 'x', updatedAt: beforePublish } })
+}
+
+await t('PATCH /products/:id', 'active product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_DESK}`, { token: alice.token, body: { updatedAt: await updatedAt(P_DESK), title: 'x' } })
+await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${P_LAMP}`, { token: alice.token, body: { updatedAt: await updatedAt(P_LAMP), title: 'x' } })
+await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { updatedAt: new Date().toISOString(), title: 'hacked' } })
+await t('PATCH /products/:id', 'non-existent id', '404 NOT_FOUND', 'PATCH', `/products/${MISSING_ID}`, { token: alice.token, body: { updatedAt: new Date().toISOString(), title: 'x' } })
 
 await t('POST /products/:id/publish', 'draft -> active', '200', 'POST', `/products/${newId}/publish`, { token: alice.token }, (res) => res.json.data.status === 'active')
 await t('POST /products/:id/publish', 'already active', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${newId}/publish`, { token: alice.token })
-await t('PATCH /products/:id', 'edit after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${newId}`, { token: alice.token, body: { title: 'x' } })
+await t('PATCH /products/:id', 'edit after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), title: 'x' } })
 await t('POST /products/:id/publish', 'deleted product', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${P_LAMP}/publish`, { token: alice.token })
 await t('POST /products/:id/publish', 'other team product', '404 NOT_FOUND', 'POST', `/products/${P_GRINDER}/publish`, { token: alice.token })
 await t('DELETE /products/:id', 'active -> deleted', '200', 'DELETE', `/products/${newId}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))

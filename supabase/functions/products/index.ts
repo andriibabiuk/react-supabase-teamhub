@@ -105,6 +105,14 @@ async function getCurrentTeamId(supabase: TypedSupabaseClient, userId: string): 
   return data.team_id
 }
 
+async function getDraftState(supabase: TypedSupabaseClient, id: string) {
+  const state = await getProductState(supabase, id)
+  if (state.status !== 'draft') {
+    throw new ApiError(400, 'PRODUCT_NOT_EDITABLE', 'Only draft products can be edited')
+  }
+  return state
+}
+
 async function getProductState(
   supabase: TypedSupabaseClient,
   id: string,
@@ -185,21 +193,30 @@ async function updateProduct(c: Context<AppEnv>) {
   const body = await parseJsonBody(c, updateProductSchema)
   const supabase = c.get('supabase')
 
-  const current = await getProductState(supabase, id)
-  if (current.status !== 'draft') {
-    throw new ApiError(400, 'PRODUCT_NOT_EDITABLE', 'Only draft products can be edited')
-  }
+  const current = await getDraftState(supabase, id)
 
   const patch: TablesUpdate<'products'> = {}
   if (body.title !== undefined) patch.title = body.title
   if (body.description !== undefined) patch.description = body.description
   if (body.imagePath !== undefined) patch.image_path = body.imagePath
 
-  const product = await saveProduct(supabase, id, patch)
-  if (current.image_path && current.image_path !== product.imagePath) {
+  const { data, error } = await supabase
+    .from('products')
+    .update(patch)
+    .eq('id', id)
+    .eq('updated_at', body.updatedAt)
+    .select(PRODUCT_COLUMNS)
+    .maybeSingle()
+  if (error) throw productError(error)
+  if (!data) {
+    await getDraftState(supabase, id)
+    throw new ApiError(409, 'PRODUCT_CHANGED', 'Someone else changed this product. Load the latest version to edit it.')
+  }
+
+  if (current.image_path && current.image_path !== data.image_path) {
     await removeImageIfUnreferenced(supabase, current.image_path)
   }
-  return ok(product)
+  return ok(await toProductResponse(supabase, data))
 }
 
 async function publishProduct(c: Context<AppEnv>) {

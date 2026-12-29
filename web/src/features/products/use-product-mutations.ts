@@ -7,11 +7,21 @@ import type { ProductFormValues } from '@/features/products/product-schemas'
 import { useMyTeam } from '@/features/teams/use-my-team'
 
 const TEAM_NOT_LOADED_MESSAGE = 'Your team is still loading. Try again in a moment.'
-const STALE_PRODUCT_ERROR_CODES = new Set(['PRODUCT_NOT_EDITABLE', 'INVALID_STATUS_TRANSITION', 'NOT_FOUND'])
+const PRODUCT_CHANGED_ERROR_CODE = 'PRODUCT_CHANGED'
+const STALE_PRODUCT_ERROR_CODES = new Set([
+  PRODUCT_CHANGED_ERROR_CODE,
+  'PRODUCT_NOT_EDITABLE',
+  'INVALID_STATUS_TRANSITION',
+  'NOT_FOUND',
+])
 
 type UpdateProductVariables = {
   product: Product
   values: ProductFormValues
+}
+
+export function isProductChangedError(error: unknown) {
+  return isApiError(error) && error.code === PRODUCT_CHANGED_ERROR_CODE
 }
 
 function useInvalidateProductLists() {
@@ -83,6 +93,7 @@ export function useUpdateProduct() {
     mutationFn: ({ product, values }: UpdateProductVariables) =>
       saveWithUploadedImage(teamId, values.imageFile, (uploadedImagePath) => {
         const input: UpdateProductInput = {
+          updatedAt: product.updatedAt,
           title: values.title,
           description: toNullableDescription(values.description),
           ...getImagePatch(product, values, uploadedImagePath),

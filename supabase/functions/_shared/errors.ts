@@ -34,6 +34,9 @@ export function fromPostgrestError(
       const message = (constraint && constraintMessages[constraint]) ?? 'A value violates a data constraint'
       return new ApiError(400, 'VALIDATION_ERROR', message)
     }
+    case '22007':
+    case '22008':
+    case '22009':
     case '22P02':
       return new ApiError(400, 'VALIDATION_ERROR', 'Invalid input value')
     case '23503':

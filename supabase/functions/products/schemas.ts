@@ -49,8 +49,14 @@ export const createProductSchema = z.strictObject({
   imagePath: imagePath.optional(),
 })
 
+const updatedAt = z.iso.datetime({
+  offset: true,
+  error: 'updatedAt must be the ISO 8601 date-time returned with the product',
+})
+
 export const updateProductSchema = z
   .strictObject({
+    updatedAt,
     title: title.optional(),
     description: description.optional(),
     imagePath: imagePath.optional(),
