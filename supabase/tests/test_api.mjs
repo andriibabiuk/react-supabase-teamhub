@@ -63,16 +63,37 @@ async function login(email) {
   return j.access_token
 }
 
-async function createUser(name) {
+async function createUser(name, metadata = {}) {
   const email = `${name}${stamp}@test.test`
   const r = await fetch(`${API}/auth/v1/admin/users`, {
     method: 'POST',
     headers: { apikey: SERVICE_ROLE_JWT, Authorization: `Bearer ${SERVICE_ROLE_JWT}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: PASSWORD, email_confirm: true, user_metadata: { full_name: `${name} ${stamp}` } }),
+    body: JSON.stringify({ email, password: PASSWORD, email_confirm: true, user_metadata: { full_name: `${name} ${stamp}`, ...metadata } }),
   })
   const j = await r.json()
   if (!j.id) throw new Error(`admin create user failed for ${email}: ${JSON.stringify(j)}`)
   return { id: j.id, token: await login(email) }
+}
+
+function createGoogleUsers(users) {
+  const values = users.map(({ name, metadata }) => `('${name}${stamp}@test.test', $json$${JSON.stringify({ full_name: `${name} ${stamp}`, ...metadata })}$json$::jsonb)`)
+  execSync('npx supabase db query', {
+    cwd: fileURLToPath(new URL('../..', import.meta.url)),
+    input: `
+      insert into auth.users (
+        instance_id, id, aud, role, email, encrypted_password,
+        email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+        confirmation_token, recovery_token, email_change, email_change_token_new,
+        email_change_token_current, phone_change, phone_change_token, reauthentication_token
+      )
+      select
+        '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', u.email,
+        extensions.crypt('${PASSWORD}', extensions.gen_salt('bf')), now(),
+        '{"provider": "google", "providers": ["google"]}'::jsonb, u.metadata, now(), now(),
+        '', '', '', '', '', '', '', ''
+      from (values ${values.join(', ')}) as u (email, metadata)`,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  })
 }
 
 async function rest(method, path, { token, body, headers = {} } = {}) {
@@ -214,6 +235,31 @@ for (let attempt = 2; attempt <= 5; attempt++) {
 await t('POST /teams/memberships', 'direct RPC failures count too', '429 TOO_MANY_ATTEMPTS', 'POST', '/teams/memberships', { token: loner.token, body: { inviteCode: alphaCode } }, tooManyAttempts)
 await r('PostgREST select', 'team_join_attempts', '42501 permission denied', 'GET', '/team_join_attempts', { token: loner.token }, isPermissionDenied)
 await r('PostgREST delete', 'team_join_attempts', '42501 permission denied', 'DELETE', `/team_join_attempts?user_id=eq.${loner.id}`, { token: loner.token }, isPermissionDenied)
+
+const GOOGLE_AVATAR = 'https://lh3.googleusercontent.com/a/ACg8ocKexample_Avatar-123=s96-c'
+const checkAvatar = (name, kase, token, expected) =>
+  r('Sign-up metadata', kase, expected ? '200, avatar kept' : '200, avatar null', 'GET', '/profiles?select=full_name,avatar_url', { token }, (res) => res.status === 200 && res.json.length === 1 && res.json[0].avatar_url === expected && res.json[0].full_name === `${name} ${stamp}`)
+const googleUsers = [
+  { name: 'google', kase: 'Google: avatar_url and picture', metadata: { avatar_url: GOOGLE_AVATAR, picture: GOOGLE_AVATAR }, expected: GOOGLE_AVATAR },
+  { name: 'picture', kase: 'Google: picture only', metadata: { picture: GOOGLE_AVATAR }, expected: GOOGLE_AVATAR },
+  { name: 'longavatar', kase: 'Google: avatar_url > 2048 chars', metadata: { avatar_url: `https://example.com/${'a'.repeat(2048)}` }, expected: null },
+  { name: 'httpavatar', kase: 'Google: http avatar_url', metadata: { avatar_url: 'http://example.com/a.png' }, expected: null },
+  { name: 'dataavatar', kase: 'Google: data: avatar_url', metadata: { avatar_url: 'data:image/png;base64,AAAA' }, expected: null },
+]
+createGoogleUsers(googleUsers)
+for (const { name, kase, expected } of googleUsers) {
+  await checkAvatar(name, kase, await login(`${name}${stamp}@test.test`), expected)
+}
+const emailUser = await createUser('emailavatar', { avatar_url: GOOGLE_AVATAR, picture: GOOGLE_AVATAR, provider: 'google' })
+await checkAvatar('emailavatar', 'email: https avatar_url', emailUser.token, null)
+for (const [kase, avatarUrl] of [
+  ['oversized avatar_url', `https://example.com/${'a'.repeat(2048)}`],
+  ['http avatar_url', 'http://example.com/a.png'],
+  ['valid https avatar_url', GOOGLE_AVATAR],
+]) {
+  await r('PostgREST update', `sets ${kase}`, '42501 permission denied', 'PATCH', `/profiles?id=eq.${loner.id}`, { token: loner.token, body: { avatar_url: avatarUrl } }, isPermissionDenied)
+}
+await r('PostgREST update', 'sets own full_name', '200', 'PATCH', `/profiles?id=eq.${loner.id}&select=full_name`, { token: loner.token, body: { full_name: 'Loner Renamed' } }, (res) => res.status === 200 && res.json[0]?.full_name === 'Loner Renamed')
 await t('POST /teams/memberships', 'happy path (lowercase, spaces)', '201', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: ` ${betaCode.toLowerCase()} ` } }, (res) => res.json.data.id === BETA)
 await t('POST /teams/memberships', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: alphaCode } })
 await t('POST /teams/memberships', 'name in body (no op switching)', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: loner.token, body: { name: 'X' } })
@@ -557,6 +603,10 @@ for (const [column, value] of [
 ]) {
   await r('PostgREST update', `sets ${column}`, '42501 permission denied', 'PATCH', `/products?id=eq.${P_CHAIR}`, { token: alice.token, body: { [column]: value } }, isPermissionDenied)
 }
+const pathOfLength = (length) => `${ALPHA}/`.padEnd(length, 'x')
+const isLengthViolation = (res) => res.status === 400 && res.json?.code === '23514' && res.json.message.includes('products_image_path_length_check')
+await r('PostgREST insert', 'image_path of 501 chars', '400 23514', 'POST', restProducts, { token: alice.token, body: { team_id: ALPHA, created_by: alice.id, title: 'Long path', image_path: pathOfLength(501) } }, isLengthViolation)
+await r('PostgREST update', 'image_path of 501 chars', '400 23514', 'PATCH', `/products?id=eq.${P_CHAIR}`, { token: alice.token, body: { image_path: pathOfLength(501) } }, isLengthViolation)
 await r('PostgREST delete', 'hard delete', '42501 permission denied', 'DELETE', `/products?id=eq.${P_CHAIR}`, { token: alice.token }, isPermissionDenied)
 await r('PostgREST select', 'other team rows hidden', '200, empty', 'GET', `/products?id=eq.${P_GRINDER}&select=id`, { token: alice.token }, (res) => res.status === 200 && res.json.length === 0)
 await t('GET /products/:id', 'chair created_at unchanged', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.title === 'Ergonomic Chair v2' && Math.abs(Date.parse(res.json.data.createdAt) - daysAgo(10).getTime()) < 120_000)
@@ -614,17 +664,18 @@ await t('POST /purge-deleted-products', 'second run is a no-op', '200', 'POST', 
 {
   const serviceRole = { token: SERVICE_ROLE_JWT, headers: { apikey: SERVICE_ROLE_JWT } }
   const names = Array.from({ length: 150 }, (_, i) => `bulk-${i}`)
+  const longNames = Array.from({ length: 25 }, (_, i) => `long-${i}-`.padEnd(500 - purgeImage('').length, 'x'))
   const uploads = await Promise.all(names.map((name) => upload(purgeImage(name), 'image/png')))
   const failedUpload = uploads.find((res) => !res.ok)
   if (failedUpload) throw new Error(`upload failed: ${failedUpload.status} ${await failedUpload.text()}`)
   const bulkFixtures = await insertFixtures([
     ...names.map((name) => purgeFixture(`Purge ${name}`, 'deleted', 20, name)),
-    purgeFixture('Purge bulk long path', 'deleted', 21, 'x'.repeat(20_000)),
+    ...longNames.map((name, i) => purgeFixture(`Purge bulk long path ${i}`, 'deleted', 21, name)),
     purgeFixture('Purge bulk active', 'active', null, 'bulk-0'),
     purgeFixture('Purge bulk recent', 'deleted', 3, 'bulk-149'),
   ])
 
-  await t('POST /purge-deleted-products', '150 images and a 20,000-char path', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts === 151 && res.json.data.removedImages === 148 && res.json.data.skippedProducts === 0)
+  await t('POST /purge-deleted-products', '150 images and 25 paths of 500 chars', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts === 175 && res.json.data.removedImages === 148 && res.json.data.skippedProducts === 0)
   await r('PostgREST select', 'after bulk purge: only active and recent rows left', '200, 2 rows', 'GET', `/products?team_id=eq.${ALPHA}&title=like.Purge%20bulk*&select=title`, serviceRole, (res) => res.status === 200 && res.json.map((p) => p.title).sort().join('|') === 'Purge bulk active|Purge bulk recent')
 
   const listed = await fetch(`${API}/storage/v1/object/list/product-images`, {

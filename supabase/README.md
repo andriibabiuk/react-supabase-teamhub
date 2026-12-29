@@ -36,7 +36,7 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 
 `updatedAt` must be the exact string from the last product response. It has microsecond precision, so do not pass it through a JavaScript `Date`.
 
-`imagePath` must be `{team_id}/{file}` inside the `product-images` bucket. Responses include `imageUrl`, a signed URL that is valid for 1 hour, or `null`.
+`imagePath` must be `{team_id}/{file}` inside the `product-images` bucket, at most 500 characters. Responses include `imageUrl`, a signed URL that is valid for 1 hour, or `null`.
 
 ### Purge (`functions/purge-deleted-products`)
 
@@ -67,6 +67,15 @@ The `products` function searches through the SQL function `search_products`, whi
 ## Grants
 
 Tables and functions in `public` get no automatic grants for the Data API roles. `auto_expose_new_tables` is `false` locally, matching the hosted project, so every grant is explicit in the migrations. `service_role` has only `select` and `delete` on `products` and `execute` on `find_images_in_use`, which the purge needs. `seed.sql` also grants it `insert` on `products` locally, for the API test fixtures.
+
+On `profiles`, `authenticated` can update only `full_name`. `avatar_url` is set once, by `handle_new_user`, and only for users who sign up with Google. Everyone else gets `null`, because email sign-ups can send any metadata.
+
+## Value limits
+
+Two limits are also enforced by the database, because users can write through PostgREST and send any sign-up metadata:
+
+- `profiles.avatar_url`: an `https://` URL of at most 2048 characters. `handle_new_user` stores `null` instead of an invalid value, so a bad avatar never blocks a sign-up.
+- `products.image_path`: at most 500 characters, the same as in the `products` function.
 
 ## Hosted project setup
 

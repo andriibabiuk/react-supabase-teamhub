@@ -5,6 +5,7 @@ const PRODUCT_STATUSES = ['draft', 'active', 'deleted'] as const
 
 export const PRODUCT_CONSTRAINT_MESSAGES: ConstraintMessages = {
   products_image_path_check: 'imagePath must point to a file inside your team folder: {teamId}/{file}',
+  products_image_path_length_check: 'imagePath must be at most 500 characters',
   products_title_check: 'Title must be between 1 and 200 characters',
   products_description_check: 'Description must be at most 5000 characters',
 }
