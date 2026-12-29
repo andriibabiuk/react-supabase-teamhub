@@ -1,6 +1,6 @@
 const FALLBACK_REDIRECT_ERROR_MESSAGE = 'Sign-in failed. Please try again.'
 const EXPIRED_LINK_MESSAGE =
-  "This link has expired or was already used. If you can't sign in, sign up again to get a new confirmation email."
+  'This link has expired or was already used. If your email is not confirmed yet, sign in with your password on the login page to resend the confirmation email.'
 
 const ERROR_PARAMS = ['error', 'error_code', 'error_description']
 const AUTH_PARAMS = [

@@ -10,6 +10,7 @@ import { getAuthErrorMessage } from '@/features/auth/auth-error-message'
 import { toAbsoluteAppUrl, useNextPath, withNextPath } from '@/features/auth/auth-paths'
 import { signUpSchema, type SignUpValues } from '@/features/auth/auth-schemas'
 import { GoogleSignIn } from '@/features/auth/components/google-sign-in'
+import { ResendConfirmation } from '@/features/auth/components/resend-confirmation'
 import { FormField } from '@/components/form/form-field'
 import { FormError } from '@/components/form/form-error'
 import { Button } from '@/components/ui/button'
@@ -72,6 +73,7 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
               </Link>
               .
             </p>
+            <ResendConfirmation email={confirmationSentTo} nextPath={nextPath} startWithCooldown />
             <Button variant="outline" className="w-full" onClick={handleUseDifferentEmail}>
               Use a different email
             </Button>

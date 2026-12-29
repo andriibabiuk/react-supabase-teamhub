@@ -8,7 +8,7 @@ A team product catalog: sign up, create or join a team, and manage your team's p
 
 ## Features
 
-- Email/password sign-up with email confirmation, password reset, and Google sign-in
+- Email/password sign-up with email confirmation (the email can be resent), password reset, and Google sign-in
 - Create a team or join one with an invite code; one team per user
 - Team members list with live online status
 - Products: create, edit (drafts only), publish, soft delete, details view
