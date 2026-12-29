@@ -1,8 +1,9 @@
-import { createBrowserRouter, Navigate } from 'react-router'
-import { DEFAULT_SIGNED_IN_PATH, paths } from '@/lib/paths'
+import { createBrowserRouter } from 'react-router'
+import { paths } from '@/lib/paths'
 import { AppLayout } from '@/components/layout/app-layout'
 import { FullPageLoader } from '@/components/layout/full-page-loader'
 import { GuestOnlyRoute } from '@/features/auth/guest-only-route'
+import { HomeRedirect } from '@/features/auth/home-redirect'
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { NoTeamOnlyRoute, TeamRequiredRoute } from '@/features/teams/team-route-guard'
 
@@ -12,7 +13,7 @@ export const router = createBrowserRouter([
     Component: AppLayout,
     HydrateFallback: FullPageLoader,
     children: [
-      { index: true, element: <Navigate to={DEFAULT_SIGNED_IN_PATH} replace /> },
+      { index: true, Component: HomeRedirect },
       {
         Component: GuestOnlyRoute,
         children: [

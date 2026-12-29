@@ -1,8 +1,9 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { paths } from '@/lib/paths'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FullPageLoader } from '@/components/layout/full-page-loader'
+import { getAuthRedirectError } from '@/features/auth/auth-redirect-error'
 import { AuthPageContainer } from '@/features/auth/components/auth-page-container'
 import { UpdatePasswordForm } from '@/features/auth/components/update-password-form'
 import { useAuth } from '@/features/auth/use-auth'
@@ -25,8 +26,10 @@ function ExpiredResetLinkCard() {
 
 export function UpdatePasswordPage() {
   const { session, isLoading } = useAuth()
+  const location = useLocation()
+  const canUpdatePassword = session && !getAuthRedirectError(location)
 
   if (isLoading) return <FullPageLoader />
 
-  return <AuthPageContainer>{session ? <UpdatePasswordForm /> : <ExpiredResetLinkCard />}</AuthPageContainer>
+  return <AuthPageContainer>{canUpdatePassword ? <UpdatePasswordForm /> : <ExpiredResetLinkCard />}</AuthPageContainer>
 }
