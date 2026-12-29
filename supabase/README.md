@@ -29,6 +29,11 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 | `POST` | `/products/:id/publish` | – | `200` product | Action sub-resource: `draft` → `active`. Otherwise `400 INVALID_STATUS_TRANSITION`. |
 | `DELETE` | `/products/:id` | – | `200` product | Soft delete: sets `status=deleted` and `deletedAt`. |
 
+`createdFrom` and `createdTo` are both inclusive and accept two formats:
+
+- **Date** (`YYYY-MM-DD`): the whole day in UTC.
+- **ISO 8601 date-time with an offset**: that exact moment. Use this to filter by the user's local day: send `2026-01-15T00:00:00+02:00` and `2026-01-15T23:59:59.999999+02:00`. Postgres stores microseconds, so six fractional digits cover the day up to midnight with no gap. Take the offset of each boundary separately, because it can change during the day, and URL-encode the `+` as `%2B`.
+
 `updatedAt` must be the exact string from the last product response. It has microsecond precision, so do not pass it through a JavaScript `Date`.
 
 `imagePath` must be `{team_id}/{file}` inside the `product-images` bucket. Responses include `imageUrl`, a signed URL that is valid for 1 hour, or `null`.

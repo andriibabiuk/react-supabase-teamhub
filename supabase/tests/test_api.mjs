@@ -254,6 +254,20 @@ await t('GET /products', 'createdFrom not a date', '400 VALIDATION_ERROR', 'GET'
 await t('GET /products', 'Bella sees only Beta', '200', 'GET', '/products', { token: bella.token }, (res) => res.json.data.total === 1 && res.json.data.items.every((p) => p.teamId === BETA))
 await t('GET /products', 'user without team', '200', 'GET', '/products', { token: loner.token }, total(0))
 
+await insertFixtures([
+  { team_id: BETA, title: 'Boundary previous day', created_at: '2026-01-14T21:59:59.999999Z' },
+  { team_id: BETA, title: 'Boundary first moment', created_at: '2026-01-14T22:00:00Z' },
+  { team_id: BETA, title: 'Boundary last moment', created_at: '2026-01-15T21:59:59.999999Z' },
+  { team_id: BETA, title: 'Boundary next day', created_at: '2026-01-15T22:00:00Z' },
+])
+const createdBetween = (from, to) => list(`createdFrom=${encodeURIComponent(from)}&createdTo=${encodeURIComponent(to)}`)
+const titles = (...expected) => (res) => res.json.data.items.map((p) => p.title).join('|') === expected.join('|')
+await t('GET /products', 'local day +02:00 includes both edges', '200', 'GET', createdBetween('2026-01-15T00:00:00.000+02:00', '2026-01-15T23:59:59.999999+02:00'), { token: bella.token }, titles('Boundary last moment', 'Boundary first moment'))
+await t('GET /products', 'previous local day +02:00', '200', 'GET', createdBetween('2026-01-14T00:00:00.000+02:00', '2026-01-14T23:59:59.999999+02:00'), { token: bella.token }, titles('Boundary previous day'))
+await t('GET /products', 'next local day +02:00', '200', 'GET', createdBetween('2026-01-16T00:00:00.000+02:00', '2026-01-16T23:59:59.999999+02:00'), { token: bella.token }, titles('Boundary next day'))
+await t('GET /products', 'local day -08:00', '200', 'GET', createdBetween('2026-01-14T00:00:00.000-08:00', '2026-01-14T23:59:59.999999-08:00'), { token: bella.token }, titles('Boundary first moment', 'Boundary previous day'))
+await t('GET /products', 'date-only range is a UTC day', '200', 'GET', createdBetween('2026-01-15', '2026-01-15'), { token: bella.token }, titles('Boundary next day', 'Boundary last moment'))
+
 await t('GET /products/:id', 'own product', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.author.id === alice.id)
 await t('GET /products/:id', 'own soft-deleted product', '200', 'GET', `/products/${P_LAMP}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))
 await t('GET /products/:id', 'other team product', '404 NOT_FOUND', 'GET', `/products/${P_GRINDER}`, { token: alice.token })

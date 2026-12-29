@@ -1,11 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { productsApi } from '@/lib/api'
+import { toLocalDayEnd, toLocalDayStart } from '@/lib/local-day'
 import type { ProductListParams } from '@/types/api'
 import { productQueryKeys } from '@/features/products/product-query-keys'
 
 export const PRODUCTS_PAGE_SIZE = 10
 
-export function useProducts(params: ProductListParams, { enabled = true }: { enabled?: boolean } = {}) {
+export function useProducts(filters: ProductListParams, { enabled = true }: { enabled?: boolean } = {}) {
+  const params: ProductListParams = {
+    ...filters,
+    createdFrom: filters.createdFrom && toLocalDayStart(filters.createdFrom),
+    createdTo: filters.createdTo && toLocalDayEnd(filters.createdTo),
+  }
   return useQuery({
     queryKey: productQueryKeys.list(params),
     queryFn: () => productsApi.list(params),

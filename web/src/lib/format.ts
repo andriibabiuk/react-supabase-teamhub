@@ -1,10 +1,7 @@
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-const dateTimeFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
 export function formatDate(isoDate: string) {
-  return dateFormatter.format(new Date(isoDate))
+  return new Date(isoDate).toLocaleString(undefined, { dateStyle: 'medium' })
 }
 
 export function formatDateTime(isoDate: string) {
-  return dateTimeFormatter.format(new Date(isoDate))
+  return new Date(isoDate).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
