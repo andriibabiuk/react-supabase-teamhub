@@ -8,13 +8,14 @@ import { ProductStatusFilter } from '@/features/products/components/product-stat
 import {
   hasActiveFilters,
   isDateRangeInvalid,
+  type NavigationOptions,
   type ProductListFilters,
 } from '@/features/products/use-product-list-search-params'
 import { useMyTeam } from '@/features/teams/use-my-team'
 
 type ProductFiltersToolbarProps = {
   filters: ProductListFilters
-  onFiltersChange: (changedFilters: ProductListFilters) => void
+  onFiltersChange: (changedFilters: ProductListFilters, options?: NavigationOptions) => void
   onClearFilters: () => void
 }
 
@@ -36,7 +37,7 @@ export function ProductFiltersToolbar({ filters, onFiltersChange, onClearFilters
         createdFrom={filters.createdFrom}
         createdTo={filters.createdTo}
         isRangeInvalid={isDateRangeInvalid(filters)}
-        onDateRangeChange={onFiltersChange}
+        onDateRangeChange={(dateRange) => onFiltersChange(dateRange, { flushSync: true })}
       />
       {hasActiveFilters(filters) && (
         <Button variant="ghost" onClick={onClearFilters} className="w-full sm:mt-[1.375rem] sm:w-auto">

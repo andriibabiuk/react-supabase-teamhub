@@ -5,6 +5,8 @@ import { isProductStatus } from '@/features/products/product-status'
 
 const FIRST_PAGE = 1
 export const MAX_SEARCH_LENGTH = 200
+export const MIN_CREATED_DATE = '1900-01-01'
+export const MAX_CREATED_DATE = '2100-12-31'
 
 const PARAM_NAMES = {
   page: 'page',
@@ -35,7 +37,7 @@ type ProductListSearchState = {
   filters: ProductListFilters
 }
 
-type NavigationOptions = { replace?: boolean }
+export type NavigationOptions = { replace?: boolean; flushSync?: boolean }
 
 function readLatestSearchParams() {
   return new URLSearchParams(window.location.search)
@@ -54,6 +56,7 @@ export function normalizeSearch(rawSearch: string | null | undefined) {
 
 function parseDateOnly(rawDate: string | null) {
   if (rawDate === null || !DATE_ONLY_PATTERN.test(rawDate)) return undefined
+  if (rawDate < MIN_CREATED_DATE || rawDate > MAX_CREATED_DATE) return undefined
   const date = new Date(`${rawDate}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(rawDate) ? rawDate : undefined
 }
