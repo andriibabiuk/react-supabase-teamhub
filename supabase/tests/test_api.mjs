@@ -125,7 +125,7 @@ function summarize(res) {
   if (res.json?.error) return `${res.status} ${res.json.error.code}: ${res.json.error.message}`
   const d = res.json?.data
   if (d && Array.isArray(d.items)) return `${res.status} items=${d.items.length} total=${d.total} page=${d.page}/${d.pageSize}`
-  if (d && 'removedProducts' in d) return `${res.status} removedProducts=${d.removedProducts} removedImages=${d.removedImages}`
+  if (d && 'removedProducts' in d) return `${res.status} removedProducts=${d.removedProducts} removedImages=${d.removedImages} skippedProducts=${d.skippedProducts}`
   if (d?.members) return `${res.status} ${d.name} members=${d.members.length}`
   if (d?.inviteCode) return `${res.status} team=${d.name}`
   if (d?.status) return `${res.status} "${d.title}" status=${d.status}${d.deletedAt ? ' deletedAt=set' : ''}${d.author ? ` author=${d.author.fullName}` : ''}`
@@ -576,6 +576,37 @@ await r('PostgREST select', 'after purge: only recent and active rows left', '20
   record('Storage after purge', 'expired removed; recent and shared kept', JSON.stringify(expected), JSON.stringify(actual), pass)
 }
 await t('POST /purge-deleted-products', 'second run is a no-op', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts === 0 && res.json.data.removedImages === 0)
+
+{
+  const serviceRole = { token: SERVICE_ROLE_JWT, headers: { apikey: SERVICE_ROLE_JWT } }
+  const names = Array.from({ length: 150 }, (_, i) => `bulk-${i}`)
+  const uploads = await Promise.all(names.map((name) => upload(purgeImage(name), 'image/png')))
+  const failedUpload = uploads.find((res) => !res.ok)
+  if (failedUpload) throw new Error(`upload failed: ${failedUpload.status} ${await failedUpload.text()}`)
+  const bulkFixtures = await insertFixtures([
+    ...names.map((name) => purgeFixture(`Purge ${name}`, 'deleted', 20, name)),
+    purgeFixture('Purge bulk long path', 'deleted', 21, 'x'.repeat(20_000)),
+    purgeFixture('Purge bulk active', 'active', null, 'bulk-0'),
+    purgeFixture('Purge bulk recent', 'deleted', 3, 'bulk-149'),
+  ])
+
+  await t('POST /purge-deleted-products', '150 images and a 20,000-char path', '200', 'POST', PURGE, withSecret(CRON_SECRET), (res) => res.json.data.removedProducts === 151 && res.json.data.removedImages === 148 && res.json.data.skippedProducts === 0)
+  await r('PostgREST select', 'after bulk purge: only active and recent rows left', '200, 2 rows', 'GET', `/products?team_id=eq.${ALPHA}&title=like.Purge%20bulk*&select=title`, serviceRole, (res) => res.status === 200 && res.json.map((p) => p.title).sort().join('|') === 'Purge bulk active|Purge bulk recent')
+
+  const listed = await fetch(`${API}/storage/v1/object/list/product-images`, {
+    method: 'POST',
+    headers: { apikey: SERVICE_ROLE_JWT, Authorization: `Bearer ${SERVICE_ROLE_JWT}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix: ALPHA, search: `purge-${stamp}-bulk-`, limit: 200 }),
+  })
+  const files = (await listed.json()).map((file) => `${ALPHA}/${file.name}`).sort().join()
+  const kept = [purgeImage('bulk-0'), purgeImage('bulk-149')].sort().join()
+  record('Storage after bulk purge', 'only images still in use are kept', '2 files', `${files ? files.split(',').length : 0} files`, files === kept)
+
+  const leftovers = [bulkFixtures['Purge bulk active'], bulkFixtures['Purge bulk recent']]
+  const removed = await rest('DELETE', `/products?id=in.(${leftovers.join(',')})`, serviceRole)
+  if (removed.status !== 200) console.warn(`Could not remove bulk purge fixtures: ${removed.status}`)
+}
+await r('PostgREST rpc', 'find_images_in_use as a user', '42501 permission denied', 'POST', '/rpc/find_images_in_use', { token: alice.token, body: { p_paths: [], p_cutoff: new Date().toISOString() } }, isPermissionDenied)
 
 {
   const res = await fetch(`${API}/storage/v1/object/product-images`, {

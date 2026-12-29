@@ -111,6 +111,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"find_images_in_use":
+{ Args: { "p_cutoff": string,"p_paths": (string)[] }; Returns: string[]
+                           },
 "generate_invite_code":
 { Args: { "p_length"?: number }; Returns: string
                            },

@@ -42,7 +42,11 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 
 | Method | Path | Headers | Success | Notes |
 |---|---|---|---|---|
-| `POST` | `/purge-deleted-products` | `x-cron-secret: <CRON_SECRET>` | `200` `{ removedProducts, removedImages }` | Hard-deletes products soft-deleted more than 14 days ago and removes their images. An image that another remaining product still uses is kept. `401 UNAUTHORIZED` without a valid secret, `405` for other methods. |
+| `POST` | `/purge-deleted-products` | `x-cron-secret: <CRON_SECRET>` | `200` `{ removedProducts, removedImages, skippedProducts }` | Hard-deletes products soft-deleted more than 14 days ago and removes their images. An image that another remaining product still uses is kept. `401 UNAUTHORIZED` without a valid secret, `405` for other methods. |
+
+Products are purged in batches of 100. If a batch fails, the function logs the error and splits the batch in half until it finds the products that fail. Those are logged with their id, counted in `skippedProducts` and tried again on the next run. The other products are still purged, so check `skippedProducts` as well as the status code.
+
+The function `find_images_in_use` checks which images are still needed. It is called with `rpc` because the paths then travel in the request body: a filter on 100 paths does not fit in a URL.
 
 A `pg_cron` job named `purge-deleted-products` calls it every day at 03:00 UTC through `pg_net`. The job reads two Vault secrets: `project_url` and `purge_cron_secret`. `purge_cron_secret` must equal the function's `CRON_SECRET`.
 
@@ -58,7 +62,7 @@ To see what the last calls returned: `select status_code, content from net._http
 
 ## Grants
 
-Tables and functions in `public` get no automatic grants for the Data API roles. `auto_expose_new_tables` is `false` locally, matching the hosted project, so every grant is explicit in the migrations. `service_role` has only `select` and `delete` on `products`, which the purge needs. `seed.sql` also grants it `insert` on `products` locally, for the API test fixtures.
+Tables and functions in `public` get no automatic grants for the Data API roles. `auto_expose_new_tables` is `false` locally, matching the hosted project, so every grant is explicit in the migrations. `service_role` has only `select` and `delete` on `products` and `execute` on `find_images_in_use`, which the purge needs. `seed.sql` also grants it `insert` on `products` locally, for the API test fixtures.
 
 ## Hosted project setup
 

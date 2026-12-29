@@ -31,7 +31,7 @@ const requireCronSecret = createMiddleware(async (c, next) => {
   await next()
 })
 
-async function findExpiredProducts(supabase: TypedSupabaseClient, cutoff: string) {
+async function findExpiredProducts(supabase: TypedSupabaseClient, cutoff: string, offset: number) {
   const { data, error } = await supabase
     .from('products')
     .select('id, image_path')
@@ -39,20 +39,16 @@ async function findExpiredProducts(supabase: TypedSupabaseClient, cutoff: string
     .lt('deleted_at', cutoff)
     .order('deleted_at')
     .order('id')
-    .limit(BATCH_SIZE)
+    .range(offset, offset + BATCH_SIZE - 1)
   if (error) throw fromPostgrestError(error, 'Product')
   return data
 }
 
 async function findImagesInUse(supabase: TypedSupabaseClient, paths: string[], cutoff: string) {
   if (paths.length === 0) return new Set<string>()
-  const { data, error } = await supabase
-    .from('products')
-    .select('image_path')
-    .in('image_path', paths)
-    .or(`status.neq.deleted,deleted_at.gte."${cutoff}"`)
+  const { data, error } = await supabase.rpc('find_images_in_use', { p_paths: paths, p_cutoff: cutoff })
   if (error) throw fromPostgrestError(error, 'Product')
-  return new Set(data.map((row) => row.image_path).filter((path): path is string => Boolean(path)))
+  return new Set(data)
 }
 
 async function removeImages(supabase: TypedSupabaseClient, paths: string[]) {
@@ -76,34 +72,67 @@ async function deleteProducts(supabase: TypedSupabaseClient, ids: string[], cuto
   return count ?? 0
 }
 
+type ExpiredProduct = Awaited<ReturnType<typeof findExpiredProducts>>[number]
+
+async function purgeBatch(supabase: TypedSupabaseClient, products: ExpiredProduct[], cutoff: string) {
+  const paths = [...new Set(products.map((p) => p.image_path).filter((path): path is string => Boolean(path)))]
+  const inUse = await findImagesInUse(supabase, paths, cutoff)
+  const removedImages = await removeImages(
+    supabase,
+    paths.filter((path) => !inUse.has(path)),
+  )
+  const removedProducts = await deleteProducts(
+    supabase,
+    products.map((p) => p.id),
+    cutoff,
+  )
+  return { removedProducts, removedImages, skippedProducts: 0 }
+}
+
+async function purgeOrSplit(
+  supabase: TypedSupabaseClient,
+  products: ExpiredProduct[],
+  cutoff: string,
+): ReturnType<typeof purgeBatch> {
+  try {
+    return await purgeBatch(supabase, products, cutoff)
+  } catch (err) {
+    if (products.length === 1) {
+      console.error('Skipped product that could not be purged', products[0].id, err)
+      return { removedProducts: 0, removedImages: 0, skippedProducts: 1 }
+    }
+    console.error(`Failed to purge a batch of ${products.length} products, splitting it`, err)
+    const middle = Math.ceil(products.length / 2)
+    const first = await purgeOrSplit(supabase, products.slice(0, middle), cutoff)
+    const second = await purgeOrSplit(supabase, products.slice(middle), cutoff)
+    return {
+      removedProducts: first.removedProducts + second.removedProducts,
+      removedImages: first.removedImages + second.removedImages,
+      skippedProducts: first.skippedProducts + second.skippedProducts,
+    }
+  }
+}
+
 async function purgeDeletedProducts() {
   const supabase = createServiceClient()
   const cutoff = new Date(Date.now() - RETENTION_DAYS * 864e5).toISOString()
   const startedAt = Date.now()
   let removedProducts = 0
   let removedImages = 0
+  let skippedProducts = 0
 
   while (Date.now() - startedAt < TIME_BUDGET_MS) {
-    const expired = await findExpiredProducts(supabase, cutoff)
+    const expired = await findExpiredProducts(supabase, cutoff, skippedProducts)
     if (expired.length === 0) break
 
-    const paths = [...new Set(expired.map((p) => p.image_path).filter((path): path is string => Boolean(path)))]
-    const inUse = await findImagesInUse(supabase, paths, cutoff)
-    removedImages += await removeImages(
-      supabase,
-      paths.filter((path) => !inUse.has(path)),
-    )
-
-    const deleted = await deleteProducts(
-      supabase,
-      expired.map((p) => p.id),
-      cutoff,
-    )
-    removedProducts += deleted
-    if (deleted === 0 || expired.length < BATCH_SIZE) break
+    const result = await purgeOrSplit(supabase, expired, cutoff)
+    removedProducts += result.removedProducts
+    removedImages += result.removedImages
+    skippedProducts += result.skippedProducts
+    if (result.removedProducts + result.skippedProducts === 0 || expired.length < BATCH_SIZE) break
   }
 
-  return ok({ removedProducts, removedImages })
+  return ok({ removedProducts, removedImages, skippedProducts })
 }
 
 const app = new Hono().basePath('/purge-deleted-products')
