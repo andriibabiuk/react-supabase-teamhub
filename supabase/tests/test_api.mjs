@@ -176,6 +176,8 @@ async function r(endpoint, kase, expected, method, path, opts, check) {
   return res
 }
 
+const UNSUPPORTED_TEXT = { 'null byte': 'a\u0000b', 'lone high surrogate': 'a\ud83d', 'lone low surrogate': '\ude00b' }
+const isUnsupportedText = (res) => res.json.error.message === 'Text contains characters that are not supported'
 const isPermissionDenied = (res) => [401, 403].includes(res.status) && res.json?.code === '42501'
 const daysAgo = (n) => new Date(Date.now() - n * 864e5)
 const day = (n) => daysAgo(n).toISOString().slice(0, 10)
@@ -222,6 +224,10 @@ await t('GET /teams/me', 'Alice sees team and members', '200', 'GET', '/teams/me
 await t('POST /teams/memberships', 'unknown code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: 'ZZZZZZZZ' } }, (res) => res.json.error.message === 'Invalid invite code')
 await t('POST /teams/memberships', 'malformed code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: '0O1I' } }, (res) => res.json.error.message === 'Invalid invite code')
 await t('POST /teams/memberships', 'code > 32 chars', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: 'A'.repeat(33) } })
+for (const [kase, text] of Object.entries(UNSUPPORTED_TEXT)) {
+  await t('POST /teams/memberships', `${kase} in inviteCode`, '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: text } }, isUnsupportedText)
+  await t('POST /teams', `${kase} in name`, '400 VALIDATION_ERROR', 'POST', '/teams', { token: joiner.token, body: { name: text } }, isUnsupportedText)
+}
 await t('POST /teams/memberships', 'missing inviteCode', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: {} })
 const tooManyAttempts = (res) => /^Too many failed attempts\. Try again in 1[45] minutes\.$/.test(res.json.error.message)
 for (let attempt = 1; attempt <= 5; attempt++) {
@@ -372,6 +378,16 @@ const newId = created.json?.data?.id
 await t('POST /products', 'empty description -> null', '201', 'POST', '/products', { token: alice.token, body: { title: 'Blank description', description: '' } }, (res) => res.json.data.description === null)
 await t('POST /products', 'whitespace description -> null', '201', 'POST', '/products', { token: alice.token, body: { title: 'Spaces description', description: '   \n  ' } }, (res) => res.json.data.description === null)
 await t('POST /products', 'description trimmed', '201', 'POST', '/products', { token: alice.token, body: { title: 'Trimmed description', description: '  text  ' } }, (res) => res.json.data.description === 'text')
+for (const [kase, text] of Object.entries(UNSUPPORTED_TEXT)) {
+  await t('POST /products', `${kase} in title`, '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: text } }, isUnsupportedText)
+  await t('POST /products', `${kase} in description`, '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', description: text } }, isUnsupportedText)
+}
+await t('GET /products', 'null byte in search', '400 VALIDATION_ERROR', 'GET', search(UNSUPPORTED_TEXT['null byte']), { token: alice.token }, isUnsupportedText)
+await t('GET /products', 'lone surrogate bytes in search', '200', 'GET', list('search=zz%ED%A0%BD'), { token: alice.token }, total(0))
+{
+  const title = 'Їжак 🦔 👩‍👩‍👧 🇺🇦 é 漢字 \ufffd'
+  await t('POST /products', 'emoji and other Unicode in title', '201', 'POST', '/products', { token: alice.token, body: { title, description: title } }, (res) => res.json.data.title === title && res.json.data.description === title)
+}
 await t('POST /products', 'description > 5000 chars', '400 VALIDATION_ERROR', 'POST', '/products', { token: alice.token, body: { title: 'x', description: 'x'.repeat(5001) } })
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new TextEncoder().encode(String(stamp))])

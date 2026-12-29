@@ -41,6 +41,9 @@ export function fromPostgrestError(
     case '22009':
     case '22P02':
       return new ApiError(400, 'VALIDATION_ERROR', 'Invalid input value')
+    case '22P05':
+    case 'PGRST102':
+      return new ApiError(400, 'VALIDATION_ERROR', 'Text contains characters that are not supported')
     case '23503':
       return new ApiError(400, 'VALIDATION_ERROR', 'Referenced record does not exist')
     case '23505':
