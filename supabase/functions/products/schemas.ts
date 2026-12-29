@@ -67,6 +67,8 @@ export const updateProductSchema = z
     'Provide at least one of: title, description, imagePath',
   )
 
+export const publishProductSchema = z.strictObject({ updatedAt })
+
 export const productListQuerySchema = z
   .object({
     page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1, 'page must be >= 1').default(1)),

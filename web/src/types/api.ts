@@ -75,6 +75,8 @@ export type UpdateProductInput = Partial<CreateProductInput> & {
   updatedAt: string
 }
 
+export type PublishProductInput = Pick<UpdateProductInput, 'updatedAt'>
+
 export type ApiSuccessBody<T> = {
   data: T
 }

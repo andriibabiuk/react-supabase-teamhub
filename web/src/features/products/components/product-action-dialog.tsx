@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { ProductAction } from '@/features/products/product-status'
-import { useDeleteProduct, usePublishProduct } from '@/features/products/use-product-mutations'
+import { isProductChangedError, useDeleteProduct, usePublishProduct } from '@/features/products/use-product-mutations'
 
 const ACTION_COPY: Record<
   ProductAction,
@@ -53,10 +53,11 @@ export function ProductActionDialog({ open, action, product, onOpenChange }: Pro
   const deleteProduct = useDeleteProduct()
   const mutation = action === 'publish' ? publishProduct : deleteProduct
   const copy = ACTION_COPY[action]
+  const isProductChanged = isProductChangedError(mutation.error)
 
   const handleConfirm = (event: MouseEvent) => {
     event.preventDefault()
-    mutation.mutate(product.id, { onSuccess: () => onOpenChange(false) })
+    mutation.mutate(product, { onSuccess: () => onOpenChange(false) })
   }
 
   return (
@@ -72,10 +73,12 @@ export function ProductActionDialog({ open, action, product, onOpenChange }: Pro
         </AlertDialogHeader>
         <FormError message={mutation.isError ? getErrorMessage(mutation.error) : undefined} />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={mutation.isPending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant={copy.variant} disabled={mutation.isPending} onClick={handleConfirm}>
-            {mutation.isPending ? copy.pendingLabel : copy.confirmLabel}
-          </AlertDialogAction>
+          <AlertDialogCancel disabled={mutation.isPending}>{isProductChanged ? 'Close' : 'Cancel'}</AlertDialogCancel>
+          {!isProductChanged && (
+            <AlertDialogAction variant={copy.variant} disabled={mutation.isPending} onClick={handleConfirm}>
+              {mutation.isPending ? copy.pendingLabel : copy.confirmLabel}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

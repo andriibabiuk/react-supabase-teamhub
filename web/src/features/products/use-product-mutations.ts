@@ -109,7 +109,7 @@ export function usePublishProduct() {
   const invalidateProductLists = useInvalidateProductLists()
   const refreshOnStaleError = useRefreshProductListsOnStaleError()
   return useMutation({
-    mutationFn: productsApi.publish,
+    mutationFn: ({ id, updatedAt }: Product) => productsApi.publish(id, { updatedAt }),
     onSuccess: invalidateProductLists,
     onError: refreshOnStaleError,
   })
@@ -119,7 +119,7 @@ export function useDeleteProduct() {
   const invalidateProductLists = useInvalidateProductLists()
   const refreshOnStaleError = useRefreshProductListsOnStaleError()
   return useMutation({
-    mutationFn: productsApi.remove,
+    mutationFn: ({ id }: Product) => productsApi.remove(id),
     onSuccess: invalidateProductLists,
     onError: refreshOnStaleError,
   })

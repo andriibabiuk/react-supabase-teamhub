@@ -10,6 +10,7 @@ import type {
   Product,
   ProductListParams,
   ProductPage,
+  PublishProductInput,
   Team,
   TeamWithMembers,
   UpdateProductInput,
@@ -102,6 +103,7 @@ export const productsApi = {
   get: (productId: string) => request<Product>('GET', productPath(productId)),
   create: (input: CreateProductInput) => request<Product>('POST', 'products', input),
   update: (productId: string, input: UpdateProductInput) => request<Product>('PATCH', productPath(productId), input),
-  publish: (productId: string) => request<Product>('POST', `${productPath(productId)}/publish`),
+  publish: (productId: string, input: PublishProductInput) =>
+    request<Product>('POST', `${productPath(productId)}/publish`, input),
   remove: (productId: string) => request<Product>('DELETE', productPath(productId)),
 }

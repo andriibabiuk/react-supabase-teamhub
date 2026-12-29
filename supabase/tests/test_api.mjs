@@ -512,7 +512,7 @@ await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', '
 
   for (const name of ['upsert', 'replace', 'move', 'delete', 'bulk-delete']) {
     const id = await createWithImage(`Guard active ${name}`, name)
-    await t('POST /products/:id/publish', `publish product for image ${name}`, '200', 'POST', `/products/${id}/publish`, { token: alice.token })
+    await t('POST /products/:id/publish', `publish product for image ${name}`, '200', 'POST', `/products/${id}/publish`, { token: alice.token, body: { updatedAt: await updatedAt(id) } })
   }
   await recordRejected('teammate upserts over active product image', 'upsert', await storage('POST', `/product-images/${img('upsert')}`, { body: OTHER_PNG, headers: { 'x-upsert': 'true' } }))
   await recordRejected('teammate replaces active product image', 'replace', await storage('PUT', `/product-images/${img('replace')}`, { body: OTHER_PNG }))
@@ -560,7 +560,17 @@ await t('PATCH /products/:id', 'imagePath other team', '400 VALIDATION_ERROR', '
   record('PATCH /products/:id', 'parallel edits with the same updatedAt', '200,409', statuses, statuses === '200,409')
 
   const beforePublish = await updatedAt(id)
-  await call('POST', `${path}/publish`, { token: alice.token })
+  const publish = `${path}/publish`
+  await t('POST /products/:id/publish', 'missing updatedAt', '400 VALIDATION_ERROR', 'POST', publish, { token: alice.token, body: {} }, (res) => res.json.error.details[0].field === 'updatedAt')
+  await t('POST /products/:id/publish', 'no body', '400 INVALID_JSON', 'POST', publish, { token: alice.token })
+  await t('POST /products/:id/publish', 'invalid updatedAt', '400 VALIDATION_ERROR', 'POST', publish, { token: alice.token, body: { updatedAt: 'yesterday' } })
+  await t('POST /products/:id/publish', 'unknown field', '400 VALIDATION_ERROR', 'POST', publish, { token: alice.token, body: { updatedAt: beforePublish, title: 'x' } })
+  const edited = await call('PATCH', path, { token: adam.token, body: { title: 'Adam before publish', updatedAt: beforePublish } })
+  await t('POST /products/:id/publish', 'old updatedAt after teammate edit', '409 PRODUCT_CHANGED', 'POST', publish, { token: alice.token, body: { updatedAt: beforePublish } })
+  await t('GET /products/:id', 'still a draft with teammate changes', '200', 'GET', path, { token: alice.token }, (res) => res.json.data.status === 'draft' && res.json.data.title === 'Adam before publish' && res.json.data.updatedAt === edited.json.data.updatedAt)
+  const publishers = await Promise.all([alice, adam].map(({ token }) => call('POST', publish, { token, body: { updatedAt: edited.json.data.updatedAt } })))
+  const publishStatuses = publishers.map((res) => res.status).sort().join()
+  record('POST /products/:id/publish', 'parallel publishes with the same updatedAt', '200,400 or 200,409', publishStatuses, ['200,400', '200,409'].includes(publishStatuses))
   await t('PATCH /products/:id', 'old updatedAt after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', path, { token: adam.token, body: { title: 'x', updatedAt: beforePublish } })
 }
 
@@ -569,11 +579,11 @@ await t('PATCH /products/:id', 'deleted product', '400 PRODUCT_NOT_EDITABLE', 'P
 await t('PATCH /products/:id', 'other team product', '404 NOT_FOUND', 'PATCH', `/products/${P_GRINDER}`, { token: alice.token, body: { updatedAt: new Date().toISOString(), title: 'hacked' } })
 await t('PATCH /products/:id', 'non-existent id', '404 NOT_FOUND', 'PATCH', `/products/${MISSING_ID}`, { token: alice.token, body: { updatedAt: new Date().toISOString(), title: 'x' } })
 
-await t('POST /products/:id/publish', 'draft -> active', '200', 'POST', `/products/${newId}/publish`, { token: alice.token }, (res) => res.json.data.status === 'active')
-await t('POST /products/:id/publish', 'already active', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${newId}/publish`, { token: alice.token })
+await t('POST /products/:id/publish', 'draft -> active', '200', 'POST', `/products/${newId}/publish`, { token: alice.token, body: { updatedAt: await updatedAt(newId) } }, (res) => res.json.data.status === 'active')
+await t('POST /products/:id/publish', 'already active', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${newId}/publish`, { token: alice.token, body: { updatedAt: await updatedAt(newId) } })
 await t('PATCH /products/:id', 'edit after publish', '400 PRODUCT_NOT_EDITABLE', 'PATCH', `/products/${newId}`, { token: alice.token, body: { updatedAt: await updatedAt(newId), title: 'x' } })
-await t('POST /products/:id/publish', 'deleted product', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${P_LAMP}/publish`, { token: alice.token })
-await t('POST /products/:id/publish', 'other team product', '404 NOT_FOUND', 'POST', `/products/${P_GRINDER}/publish`, { token: alice.token })
+await t('POST /products/:id/publish', 'deleted product', '400 INVALID_STATUS_TRANSITION', 'POST', `/products/${P_LAMP}/publish`, { token: alice.token, body: { updatedAt: await updatedAt(P_LAMP) } })
+await t('POST /products/:id/publish', 'other team product', '404 NOT_FOUND', 'POST', `/products/${P_GRINDER}/publish`, { token: alice.token, body: { updatedAt: new Date().toISOString() } })
 await t('DELETE /products/:id', 'active -> deleted', '200', 'DELETE', `/products/${newId}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))
 await t('DELETE /products/:id', 'already deleted', '400 INVALID_STATUS_TRANSITION', 'DELETE', `/products/${newId}`, { token: alice.token })
 await t('DELETE /products/:id', 'draft -> deleted', '200', 'DELETE', `/products/${P_KEYBOARD}`, { token: alice.token }, (res) => res.json.data.status === 'deleted')

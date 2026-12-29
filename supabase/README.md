@@ -26,7 +26,7 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 | `GET` | `/products/:id` | – | `200` product | Soft-deleted products are returned too. |
 | `POST` | `/products` | `{ title, description?, imagePath? }` | `201` product | Created as `draft` in your team. `403 NO_TEAM` if you are not in a team. |
 | `PATCH` | `/products/:id` | `updatedAt` and at least one of `title`, `description`, `imagePath` | `200` product | Drafts only. Otherwise `400 PRODUCT_NOT_EDITABLE`. `409 PRODUCT_CHANGED` if the product changed after `updatedAt`; nothing is saved. When `imagePath` changes or is cleared, the old file is removed unless another product still uses it. |
-| `POST` | `/products/:id/publish` | – | `200` product | Action sub-resource: `draft` → `active`. Otherwise `400 INVALID_STATUS_TRANSITION`. |
+| `POST` | `/products/:id/publish` | `{ updatedAt }` | `200` product | Action sub-resource: `draft` → `active`. Otherwise `400 INVALID_STATUS_TRANSITION`. `409 PRODUCT_CHANGED` if the product changed after `updatedAt`; it stays a draft. |
 | `DELETE` | `/products/:id` | – | `200` product | Soft delete: sets `status=deleted` and `deletedAt`. |
 
 `createdFrom` and `createdTo` are both inclusive and accept two formats:

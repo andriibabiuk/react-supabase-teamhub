@@ -14,6 +14,7 @@ import {
   isDateOnly,
   type ProductListQuery,
   productListQuerySchema,
+  publishProductSchema,
   updateProductSchema,
 } from './schemas.ts'
 import { createSignedImageUrls, removeImageIfUnreferenced } from './storage.ts'
@@ -209,14 +210,31 @@ async function updateProduct(c: Context<AppEnv>) {
 
 async function publishProduct(c: Context<AppEnv>) {
   const id = parse(idSchema, c.req.param('id'))
+  const { updatedAt } = await parseJsonBody(c, publishProductSchema)
   const supabase = c.get('supabase')
 
-  const { status } = await getProductState(supabase, id)
-  if (status !== 'draft') {
-    throw new ApiError(400, 'INVALID_STATUS_TRANSITION', `Cannot publish a product with status "${status}"`)
+  const { data, error } = await supabase
+    .from('products')
+    .update({ status: 'active' })
+    .eq('id', id)
+    .eq('status', 'draft')
+    .eq('updated_at', updatedAt)
+    .select(PRODUCT_COLUMNS)
+    .maybeSingle()
+  if (error) throw productError(error)
+  if (!data) {
+    const { status } = await getProductState(supabase, id)
+    if (status !== 'draft') {
+      throw new ApiError(400, 'INVALID_STATUS_TRANSITION', `Cannot publish a product with status "${status}"`)
+    }
+    throw new ApiError(
+      409,
+      'PRODUCT_CHANGED',
+      'Someone else changed this product. Review the latest version before publishing it.',
+    )
   }
 
-  return ok(await saveProduct(supabase, id, { status: 'active' }))
+  return ok(await toProductResponse(supabase, data))
 }
 
 async function deleteProduct(c: Context<AppEnv>) {
