@@ -117,6 +117,9 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push a
 
 - **web:** `npm ci`, lint, format check, and build.
 - **functions:** `deno check` for each Edge Function.
+- **api:** starts a local Supabase stack without the services the tests do not use, serves the Edge Functions, and runs `npm run test:api`. Then it runs `npm run db:types` and fails if either `database.types.ts` differs from the committed one. To fix that, run `npm run db:types` locally and commit the result.
+
+The `api` job needs no repository secrets. The URL and keys come from `supabase status`, and `CRON_SECRET` is the dummy value from `supabase/functions/.env.example`. The Supabase CLI version comes from `package-lock.json`, the same as locally.
 
 API reference and backend details: [supabase/README.md](supabase/README.md). Frontend structure: [web/README.md](web/README.md).
 
@@ -128,4 +131,4 @@ API reference and backend details: [supabase/README.md](supabase/README.md). Fro
 - Every list request signs image URLs again, so the browser downloads the same images again instead of using its cache.
 - Images uploaded during a save that never completed (for example, the tab was closed) are not cleaned up.
 - The purge runs once a day, so a deleted product can stay up to about 15 days.
-- The API tests need Docker and run locally only, not in CI. There are no frontend unit tests.
+- There are no frontend unit tests.

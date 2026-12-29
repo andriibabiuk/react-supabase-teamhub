@@ -37,3 +37,47 @@ jobs:
         working-directory: supabase/functions/products
       - run: deno check index.ts
         working-directory: supabase/functions/purge-deleted-products
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: supabase/setup-cli@v3
+      - run: npm ci
+      - name: Start Supabase
+        run: supabase start --exclude edge-runtime,imgproxy,logflare,mailpit,postgres-meta,realtime,studio,supavisor,vector
+      - name: Serve Edge Functions
+        run: |
+          cp supabase/functions/.env.example supabase/functions/.env
+          npm run functions:serve > "$RUNNER_TEMP/functions.log" 2>&1 &
+      - name: Wait for Edge Functions
+        run: |
+          api_url=$(supabase status -o env | sed -n 's/^API_URL="\(.*\)"$/\1/p')
+          deadline=$((SECONDS + 180))
+          for name in teams products purge-deleted-products; do
+            until status=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$api_url/functions/v1/$name") && [ "$status" -lt 500 ]; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::Edge Function $name did not answer in time (last status: $status)"
+                exit 1
+              fi
+              sleep 2
+            done
+            echo "$name answered with $status"
+          done
+      - run: npm run test:api
+      - name: Show Edge Functions log
+        if: failure()
+        run: cat "$RUNNER_TEMP/functions.log" || true
+      - name: Check generated database types
+        run: |
+          npm run db:types
+          if ! git diff --exit-code -- supabase/functions/_shared/database.types.ts web/src/types/database.types.ts; then
+            echo "::error::database.types.ts does not match the migrations. Run 'npm run db:types' with the local stack running and commit the result."
+            exit 1
+          fi
