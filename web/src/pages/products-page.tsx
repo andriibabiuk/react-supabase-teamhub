@@ -124,14 +124,14 @@ export function ProductsPage() {
       <ProductFiltersToolbar filters={filters} onFiltersChange={setFilters} onClearFilters={clearFilters} />
       {renderContent()}
       <ProductDialog
-        key={productDialog.key}
+        key={`product-${productDialog.key}`}
         open={productDialog.open}
         product={productDialog.product}
         onOpenChange={(open) => setProductDialog((current) => ({ ...current, open }))}
       />
       {productAction && (
         <ProductActionDialog
-          key={productAction.key}
+          key={`action-${productAction.key}`}
           open={productAction.open}
           action={productAction.action}
           product={productAction.product}
