@@ -46,9 +46,16 @@ type ProductActionDialogProps = {
   action: ProductAction
   product: Product
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: () => void
 }
 
-export function ProductActionDialog({ open, action, product, onOpenChange }: ProductActionDialogProps) {
+export function ProductActionDialog({
+  open,
+  action,
+  product,
+  onOpenChange,
+  onCloseAutoFocus,
+}: ProductActionDialogProps) {
   const publishProduct = usePublishProduct()
   const deleteProduct = useDeleteProduct()
   const mutation = action === 'publish' ? publishProduct : deleteProduct
@@ -62,7 +69,7 @@ export function ProductActionDialog({ open, action, product, onOpenChange }: Pro
 
   return (
     <AlertDialog open={open} onOpenChange={(nextOpen) => !mutation.isPending && onOpenChange(nextOpen)}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>

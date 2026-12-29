@@ -32,9 +32,10 @@ type ProductDialogProps = {
   open: boolean
   product: Product | null
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: () => void
 }
 
-export function ProductDialog({ open, product, onOpenChange }: ProductDialogProps) {
+export function ProductDialog({ open, product, onOpenChange, onCloseAutoFocus }: ProductDialogProps) {
   const createProduct = useCreateProduct()
   const updateProduct = useUpdateProduct()
   const isPending = createProduct.isPending || updateProduct.isPending
@@ -66,6 +67,7 @@ export function ProductDialog({ open, product, onOpenChange }: ProductDialogProp
         showCloseButton={!isPending}
         onEscapeKeyDown={blockWhilePending}
         onInteractOutside={blockWhilePending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {renderContent()}
       </DialogContent>

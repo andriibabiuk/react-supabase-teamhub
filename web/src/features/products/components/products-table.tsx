@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ProductRowActions } from '@/features/products/components/product-row-actions'
 import { ProductStatusBadge } from '@/features/products/components/product-status-badge'
 import { ProductThumbnail } from '@/features/products/components/product-thumbnail'
+import { getProductTitleButtonId } from '@/features/products/product-element-ids'
 import type { ProductAction } from '@/features/products/product-status'
 
 const DELETED_AUTHOR_LABEL = 'Deleted user'
@@ -62,6 +63,7 @@ export function ProductsTable({ products, isUpdating, onOpenProduct, onProductAc
           </TableCell>
           <TableCell className="max-w-0 font-medium" title={product.title}>
             <button
+              id={getProductTitleButtonId(product.id)}
               type="button"
               className="block w-full truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
               onClick={(event) => {

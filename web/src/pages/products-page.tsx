@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CalendarX2, Plus } from 'lucide-react'
 import type { Product } from '@/types/api'
 import { QueryErrorState } from '@/components/feedback/query-error-state'
@@ -14,6 +14,7 @@ import {
   isDateRangeInvalid,
   useProductListSearchParams,
 } from '@/features/products/use-product-list-search-params'
+import { getProductTitleButtonId } from '@/features/products/product-element-ids'
 import type { ProductAction } from '@/features/products/product-status'
 import { countPages, PRODUCTS_PAGE_SIZE, useProducts } from '@/features/products/use-products'
 import { useMyTeam } from '@/features/teams/use-my-team'
@@ -47,9 +48,16 @@ type ProductActionState = {
 export function ProductsPage() {
   const [productDialog, setProductDialog] = useState<ProductDialogState>({ open: false, product: null, key: 0 })
   const [productAction, setProductAction] = useState<ProductActionState | null>(null)
+  const newProductButtonRef = useRef<HTMLButtonElement>(null)
 
   const openProductDialog = (product: Product | null) =>
     setProductDialog((current) => ({ open: true, product, key: current.key + 1 }))
+
+  const returnFocus = (product: Product | null) => {
+    const titleButton = product && document.getElementById(getProductTitleButtonId(product.id))
+    const target = titleButton ?? newProductButtonRef.current
+    target?.focus({ preventScroll: true })
+  }
 
   const openProductAction = (action: ProductAction, product: Product) =>
     setProductAction((current) => ({ open: true, action, product, key: (current?.key ?? 0) + 1 }))
@@ -116,7 +124,7 @@ export function ProductsPage() {
             {renderProductCount()}
           </p>
         </div>
-        <Button onClick={() => openProductDialog(null)}>
+        <Button ref={newProductButtonRef} onClick={() => openProductDialog(null)}>
           <Plus aria-hidden="true" />
           New product
         </Button>
@@ -128,6 +136,7 @@ export function ProductsPage() {
         open={productDialog.open}
         product={productDialog.product}
         onOpenChange={(open) => setProductDialog((current) => ({ ...current, open }))}
+        onCloseAutoFocus={() => returnFocus(productDialog.product)}
       />
       {productAction && (
         <ProductActionDialog
@@ -136,6 +145,7 @@ export function ProductsPage() {
           action={productAction.action}
           product={productAction.product}
           onOpenChange={(open) => setProductAction((current) => current && { ...current, open })}
+          onCloseAutoFocus={() => returnFocus(productAction.product)}
         />
       )}
     </section>
