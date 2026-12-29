@@ -168,6 +168,7 @@ const adam = await createUser('adam')
 const bella = await createUser('bella')
 const joiner = await createUser('joiner')
 const loner = await createUser('loner')
+const guesser = await createUser('guesser')
 
 await t('GET /products', 'missing token', '401 UNAUTHORIZED', 'GET', '/products')
 await t('GET /products', 'non-Bearer scheme', '401 UNAUTHORIZED', 'GET', '/products', { token: 'Basic abc' })
@@ -201,6 +202,18 @@ await t('POST /teams/memberships', 'unknown code', '400 BUSINESS_RULE_VIOLATION'
 await t('POST /teams/memberships', 'malformed code', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: '0O1I' } }, (res) => res.json.error.message === 'Invalid invite code')
 await t('POST /teams/memberships', 'code > 32 chars', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: 'A'.repeat(33) } })
 await t('POST /teams/memberships', 'missing inviteCode', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: joiner.token, body: {} })
+const tooManyAttempts = (res) => /^Too many failed attempts\. Try again in 1[45] minutes\.$/.test(res.json.error.message)
+for (let attempt = 1; attempt <= 5; attempt++) {
+  await t('POST /teams/memberships', `failed attempt ${attempt} of 5`, '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: guesser.token, body: { inviteCode: 'ZZZZZZZZ' } }, (res) => res.json.error.message === 'Invalid invite code')
+}
+await t('POST /teams/memberships', 'over the limit, valid code', '429 TOO_MANY_ATTEMPTS', 'POST', '/teams/memberships', { token: guesser.token, body: { inviteCode: alphaCode } }, tooManyAttempts)
+await t('POST /teams/memberships', 'another user is not limited', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: loner.token, body: { inviteCode: 'ZZZZZZZZ' } }, (res) => res.json.error.message === 'Invalid invite code')
+for (let attempt = 2; attempt <= 5; attempt++) {
+  await r('PostgREST rpc', `join_team failed attempt ${attempt} of 5, result cast`, '200, empty', 'POST', '/rpc/join_team?select=name::int', { token: loner.token, body: { p_invite_code: 'ZZZZZZZZ' } }, (res) => res.status === 200 && !res.json?.name)
+}
+await t('POST /teams/memberships', 'direct RPC failures count too', '429 TOO_MANY_ATTEMPTS', 'POST', '/teams/memberships', { token: loner.token, body: { inviteCode: alphaCode } }, tooManyAttempts)
+await r('PostgREST select', 'team_join_attempts', '42501 permission denied', 'GET', '/team_join_attempts', { token: loner.token }, isPermissionDenied)
+await r('PostgREST delete', 'team_join_attempts', '42501 permission denied', 'DELETE', `/team_join_attempts?user_id=eq.${loner.id}`, { token: loner.token }, isPermissionDenied)
 await t('POST /teams/memberships', 'happy path (lowercase, spaces)', '201', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: ` ${betaCode.toLowerCase()} ` } }, (res) => res.json.data.id === BETA)
 await t('POST /teams/memberships', 'already in a team', '400 BUSINESS_RULE_VIOLATION', 'POST', '/teams/memberships', { token: joiner.token, body: { inviteCode: alphaCode } })
 await t('POST /teams/memberships', 'name in body (no op switching)', '400 VALIDATION_ERROR', 'POST', '/teams/memberships', { token: loner.token, body: { name: 'X' } })

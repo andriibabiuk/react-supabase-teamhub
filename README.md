@@ -126,6 +126,7 @@ API reference and backend details: [supabase/README.md](supabase/README.md). Fro
 ## Known limitations
 
 - A user belongs to at most one team and cannot leave it. There are no team roles, and the invite code cannot be rotated.
+- Failed attempts to join a team are limited per user (5 in 15 minutes), so someone with several accounts gets more guesses.
 - Only drafts can be edited. A published product can only be deleted.
 - Signed image URLs expire after 1 hour. A page left open longer shows broken images until the product list is fetched again (on navigation, a filter change, or an edit).
 - Every list request signs image URLs again, so the browser downloads the same images again instead of using its cache.

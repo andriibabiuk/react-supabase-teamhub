@@ -13,7 +13,7 @@ Successful responses look like `{ "data": ... }`. Errors look like `{ "error": {
 | Method | Path | Body | Success | Notes |
 |---|---|---|---|---|
 | `POST` | `/teams` | `{ "name": string }` (1–100 chars) | `201` team | Creates a team and makes you a member. `400 BUSINESS_RULE_VIOLATION` if you already belong to a team. |
-| `POST` | `/teams/memberships` | `{ "inviteCode": string }` | `201` team | Joins the team that owns the invite code. The code is trimmed and case-insensitive. `400 BUSINESS_RULE_VIOLATION` if the code is invalid or you already belong to a team. |
+| `POST` | `/teams/memberships` | `{ "inviteCode": string }` | `201` team | Joins the team that owns the invite code. The code is trimmed and case-insensitive. `400 BUSINESS_RULE_VIOLATION` if the code is invalid or you already belong to a team. `429 TOO_MANY_ATTEMPTS` after 5 invalid codes within 15 minutes, even if the next code is valid; the message says when to try again. The limit is per user. |
 | `GET` | `/teams/me` | – | `200` team + `members[]` | `404 NO_TEAM` if you are not in a team. |
 
 A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like `{ id, fullName, avatarUrl }`.
@@ -51,6 +51,10 @@ Locally, `seed.sql` creates both Vault secrets with local-only values, and the f
 Do not put `CRON_SECRET` or the Vault secrets in `config.jsonc`: `supabase secrets set` and `supabase db push` upload those sections to the hosted project.
 
 To see what the last calls returned: `select status_code, content from net._http_response order by id desc;` (rows are kept for about 6 hours).
+
+## Join attempt limit
+
+`join_team` stores each invalid code in `team_join_attempts`, which has no Data API grants. An invalid code returns an empty row instead of raising, because an exception would roll back the stored attempt. The `teams` function turns the empty row into the `400`. Do not return an error value from `join_team`: users can call it directly through PostgREST, and a cast that fails only on that value (`?select=error::int`) would also roll back the attempt.
 
 ## Grants
 

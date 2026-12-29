@@ -29,6 +29,8 @@ export function fromPostgrestError(
     case 'P0001':
     case '22023':
       return new ApiError(400, 'BUSINESS_RULE_VIOLATION', error.message)
+    case 'PT429':
+      return new ApiError(429, 'TOO_MANY_ATTEMPTS', error.message)
     case '23514': {
       const constraint = /constraint "([^"]+)"/.exec(error.message)?.[1]
       const message = (constraint && constraintMessages[constraint]) ?? 'A value violates a data constraint'

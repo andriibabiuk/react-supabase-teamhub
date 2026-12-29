@@ -27,6 +27,7 @@ async function joinTeam(c: Context<AppEnv>) {
   const { inviteCode } = await parseJsonBody(c, joinTeamSchema)
   const { data, error } = await c.get('supabase').rpc('join_team', { p_invite_code: inviteCode })
   if (error) throw fromPostgrestError(error, 'Team', TEAM_CONSTRAINT_MESSAGES)
+  if (!data?.id) throw new ApiError(400, 'BUSINESS_RULE_VIOLATION', 'Invalid invite code')
   return ok(toTeamDto(data), 201)
 }
 
