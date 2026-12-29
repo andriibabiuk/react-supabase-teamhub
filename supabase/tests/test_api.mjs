@@ -281,6 +281,40 @@ await t('GET /products', 'next local day +02:00', '200', 'GET', createdBetween('
 await t('GET /products', 'local day -08:00', '200', 'GET', createdBetween('2026-01-14T00:00:00.000-08:00', '2026-01-14T23:59:59.999999-08:00'), { token: bella.token }, titles('Boundary first moment', 'Boundary previous day'))
 await t('GET /products', 'date-only range is a UTC day', '200', 'GET', createdBetween('2026-01-15', '2026-01-15'), { token: bella.token }, titles('Boundary next day', 'Boundary last moment'))
 
+await insertFixtures([
+  { team_id: BETA, created_by: bella.id, title: 'Wi-Fi Router', status: 'active', created_at: '2026-02-03T12:00:00Z' },
+  { team_id: BETA, created_by: joiner.id, title: 'Wi-Fi Extender', status: 'draft', created_at: '2026-02-02T12:00:00Z' },
+  { team_id: BETA, created_by: bella.id, title: 'USB-C Cable', status: 'draft', created_at: '2026-02-01T12:00:00Z' },
+  { team_id: BETA, created_by: bella.id, title: 'Cotton T-Shirt', status: 'draft', created_at: '2026-01-31T12:00:00Z' },
+])
+for (const [text, ...expected] of [
+  ['wi-fi', 'Wi-Fi Router', 'Wi-Fi Extender'],
+  ['Wi-Fi', 'Wi-Fi Router', 'Wi-Fi Extender'],
+  ['wi-f', 'Wi-Fi Router', 'Wi-Fi Extender'],
+  ['wi', 'Wi-Fi Router', 'Wi-Fi Extender'],
+  ['fi', 'Wi-Fi Router', 'Wi-Fi Extender', 'Boundary first moment'],
+  ['wi-fi rout', 'Wi-Fi Router'],
+  ['"wi-fi rout"', 'Wi-Fi Router'],
+  ['wi-fi -router', 'Wi-Fi Extender'],
+  ['usb-c or t-shirt', 'USB-C Cable', 'Cotton T-Shirt'],
+  ['usb-c', 'USB-C Cable'],
+  ['t-shirt', 'Cotton T-Shirt'],
+  ['cable -usb-c'],
+  ['bluetooth'],
+  ["':&!("],
+  ['\\'],
+  ['🙂'],
+]) {
+  await t('GET /products', `search ${text}`, '200', 'GET', search(text), { token: bella.token }, (res) => titles(...expected)(res) && res.json.data.total === expected.length)
+}
+await t('GET /products', 'search with status and author', '200', 'GET', list(`search=wi-fi&status=draft&createdBy=${joiner.id}`), { token: bella.token }, titles('Wi-Fi Extender'))
+await t('GET /products', 'search with a date range', '200', 'GET', list('search=wi-fi&createdFrom=2026-02-03&createdTo=2026-02-03'), { token: bella.token }, titles('Wi-Fi Router'))
+await t('GET /products', 'search page 2 keeps the total', '200', 'GET', list('search=wi-fi&page=2&pageSize=1'), { token: bella.token }, (res) => titles('Wi-Fi Extender')(res) && res.json.data.total === 2)
+await t('GET /products', 'search page past the end', '200', 'GET', list('search=wi-fi&page=9'), { token: bella.token }, (res) => titles()(res) && res.json.data.total === 2)
+await t('GET /products', 'search Beta hyphenated title as Alice', '200', 'GET', search('wi-fi'), { token: alice.token }, total(0))
+await r('PostgREST rpc', 'search_products hides other team rows', '200, empty', 'POST', '/rpc/search_products', { token: alice.token, body: { p_search: 'wi-fi' } }, (res) => res.status === 200 && res.json.length === 0)
+await r('PostgREST rpc', 'search_products as anon', '42501 permission denied', 'POST', '/rpc/search_products', { token: ANON_JWT, body: { p_search: 'wi-fi' } }, isPermissionDenied)
+
 await t('GET /products/:id', 'own product', '200', 'GET', `/products/${P_CHAIR}`, { token: alice.token }, (res) => res.json.data.author.id === alice.id)
 await t('GET /products/:id', 'own soft-deleted product', '200', 'GET', `/products/${P_LAMP}`, { token: alice.token }, (res) => res.json.data.status === 'deleted' && Boolean(res.json.data.deletedAt))
 await t('GET /products/:id', 'other team product', '404 NOT_FOUND', 'GET', `/products/${P_GRINDER}`, { token: alice.token })

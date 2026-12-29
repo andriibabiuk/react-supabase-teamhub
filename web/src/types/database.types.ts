@@ -137,6 +137,26 @@ isOneToOne: false
 "my_team_presence_topic":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"search_products":
+{ Args: { "p_search": string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"deleted_at": string | null,
+"description": string | null,
+"id": string,
+"image_path": string | null,
+"search_vector": unknown,
+"status": Database["public"]['Enums']["product_status"],
+"team_id": string,
+"title": string,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "products"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "to_prefix_tsquery":
 { Args: { "p_search": string }; Returns: string
                            }

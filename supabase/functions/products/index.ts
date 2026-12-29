@@ -70,20 +70,10 @@ const nextDay = (date: string) => {
   return d.toISOString().slice(0, 10)
 }
 
-async function toPrefixSearchQuery(supabase: TypedSupabaseClient, search: string | undefined) {
-  if (!search) return undefined
-  const { data, error } = await supabase.rpc('to_prefix_tsquery', { p_search: search })
-  if (error) throw productError(error)
-  return data
-}
-
-function buildListQuery(
-  supabase: TypedSupabaseClient,
-  q: ProductListQuery,
-  searchQuery: string | undefined,
-  head: boolean,
-) {
-  let query = supabase.from('products').select(PRODUCT_COLUMNS, { count: 'exact', head })
+function buildListQuery(supabase: TypedSupabaseClient, q: ProductListQuery, head: boolean) {
+  let query = q.search
+    ? supabase.rpc('search_products', { p_search: q.search }, { count: 'exact', head }).select(PRODUCT_COLUMNS)
+    : supabase.from('products').select(PRODUCT_COLUMNS, { count: 'exact', head })
 
   query = q.status ? query.eq('status', q.status) : query.neq('status', 'deleted')
   if (q.createdFrom) query = query.gte('created_at', q.createdFrom)
@@ -93,7 +83,6 @@ function buildListQuery(
       : query.lte('created_at', q.createdTo)
   }
   if (q.createdBy) query = query.eq('created_by', q.createdBy)
-  if (searchQuery !== undefined) query = query.textSearch('search_vector', searchQuery, { config: 'simple' })
 
   return query
 }
@@ -133,16 +122,15 @@ async function listProducts(c: Context<AppEnv>) {
   const q = parse(productListQuerySchema, c.req.query())
   const supabase = c.get('supabase')
   const offset = (q.page - 1) * q.pageSize
-  const searchQuery = await toPrefixSearchQuery(supabase, q.search)
 
-  const { data, count, error } = await buildListQuery(supabase, q, searchQuery, false)
+  const { data, count, error } = await buildListQuery(supabase, q, false)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + q.pageSize - 1)
 
   if (error) {
     if (error.code === 'PGRST103') {
-      const { count: total, error: countError } = await buildListQuery(supabase, q, searchQuery, true)
+      const { count: total, error: countError } = await buildListQuery(supabase, q, true)
       if (countError) throw productError(countError)
       return ok({ items: [], page: q.page, pageSize: q.pageSize, total: total ?? 0 })
     }

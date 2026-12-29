@@ -22,7 +22,7 @@ A team looks like `{ id, name, inviteCode, createdAt }`. Each member looks like 
 
 | Method | Path | Body / query | Success | Notes |
 |---|---|---|---|---|
-| `GET` | `/products` | `page`, `pageSize` (≤ 50), `status`, `createdFrom`, `createdTo`, `createdBy`, `search` | `200` `{ items, page, pageSize, total }` | Excludes deleted products unless you pass `status=deleted`. Newest first. `search` uses web-search syntax with prefix matching. |
+| `GET` | `/products` | `page`, `pageSize` (≤ 50), `status`, `createdFrom`, `createdTo`, `createdBy`, `search` | `200` `{ items, page, pageSize, total }` | Excludes deleted products unless you pass `status=deleted`. Newest first. `search` uses web-search syntax with prefix matching: several words, `"quoted phrases"`, `or`, and `-word` to exclude. Hyphenated words work as typed: `wi-fi`, `wi` and `fi` all find "Wi-Fi Router". A number after a hyphen is found only together with the word before it: `ac-1200` finds "AC-1200", `1200` does not. |
 | `GET` | `/products/:id` | – | `200` product | Soft-deleted products are returned too. |
 | `POST` | `/products` | `{ title, description?, imagePath? }` | `201` product | Created as `draft` in your team. `403 NO_TEAM` if you are not in a team. |
 | `PATCH` | `/products/:id` | `updatedAt` and at least one of `title`, `description`, `imagePath` | `200` product | Drafts only. Otherwise `400 PRODUCT_NOT_EDITABLE`. `409 PRODUCT_CHANGED` if the product changed after `updatedAt`; nothing is saved. When `imagePath` changes or is cleared, the old file is removed unless another product still uses it. |
@@ -59,6 +59,10 @@ To see what the last calls returned: `select status_code, content from net._http
 ## Join attempt limit
 
 `join_team` stores each invalid code in `team_join_attempts`, which has no Data API grants. An invalid code returns an empty row instead of raising, because an exception would roll back the stored attempt. The `teams` function turns the empty row into the `400`. Do not return an error value from `join_team`: users can call it directly through PostgREST, and a cast that fails only on that value (`?select=error::int`) would also roll back the attempt.
+
+## Product search
+
+The `products` function searches through the SQL function `search_products`, which returns `products` rows and runs with the caller's rights, so RLS still applies. Do not replace it with `.textSearch()`: PostgREST parses that value again with `to_tsquery`, which breaks hyphenated words.
 
 ## Grants
 
