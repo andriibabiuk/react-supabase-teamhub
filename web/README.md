@@ -36,4 +36,4 @@ src/
 
 `src/components/ui` holds generated shadcn/ui components and is excluded from Prettier.
 
-Production builds are deployed to Vercel. `vercel.json` rewrites every path to `index.html` for client-side routing.
+Production builds are deployed to Vercel. `vercel.json` rewrites every path except `/assets/` to `index.html` for client-side routing, so a missing asset returns a 404 instead of HTML. When a page chunk from an older deploy is gone, the app reloads once to get the new version, then shows an error page with a Reload button.

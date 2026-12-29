@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router'
 import { paths } from '@/lib/paths'
+import { RootErrorBoundary } from '@/components/feedback/root-error-boundary'
 import { AppLayout } from '@/components/layout/app-layout'
 import { FullPageLoader } from '@/components/layout/full-page-loader'
 import { GuestOnlyRoute } from '@/features/auth/guest-only-route'
@@ -12,6 +13,7 @@ export const router = createBrowserRouter([
     path: paths.home,
     Component: AppLayout,
     HydrateFallback: FullPageLoader,
+    ErrorBoundary: RootErrorBoundary,
     children: [
       { index: true, Component: HomeRedirect },
       {
